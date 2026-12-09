@@ -196,6 +196,50 @@ private fun MBSAApp() {
                                 Text("Добавить видео или изображения")
                             }
                             Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
+                            selectedMedia.forEachIndexed { index, mediaUri ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "Слой ${index + 1} • ${mediaUri.substringAfterLast('/').takeLast(24)}",
+                                            modifier = Modifier.weight(1f),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            maxLines = 1
+                                        )
+                                        IconButton(onClick = { selectedMedia = selectedMedia.filterIndexed { i, _ -> i != index } }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Удалить слой", tint = Color(0xFFFF8585))
+                                        }
+                                        IconButton(
+                                            enabled = index > 0,
+                                            onClick = {
+                                                val reordered = selectedMedia.toMutableList()
+                                                val item = reordered.removeAt(index)
+                                                reordered.add(index - 1, item)
+                                                selectedMedia = reordered
+                                            }
+                                        ) {
+                                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Переместить выше")
+                                        }
+                                        IconButton(
+                                            enabled = index < selectedMedia.lastIndex,
+                                            onClick = {
+                                                val reordered = selectedMedia.toMutableList()
+                                                val item = reordered.removeAt(index)
+                                                reordered.add(index + 1, item)
+                                                selectedMedia = reordered
+                                            }
+                                        ) {
+                                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Переместить ниже")
+                                        }
+                                    }
+                                }
+                            }
                             SceneEditorPreview(
                                 mediaCount = selectedMedia.size,
                                 caption = sceneText,
