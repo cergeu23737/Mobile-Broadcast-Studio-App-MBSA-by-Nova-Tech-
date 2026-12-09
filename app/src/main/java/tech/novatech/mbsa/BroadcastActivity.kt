@@ -39,6 +39,7 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.AudioFileSource
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.BitmapSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.sources.video.ScreenSource
@@ -56,6 +57,7 @@ class BroadcastActivity : ComponentActivity() {
 
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
+    private var activeAudioSource: AudioSource? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +114,7 @@ class BroadcastActivity : ComponentActivity() {
 
                     val audioSourceAndConfig = createAudioSource(mode, mediaUris.firstOrNull())
                     val audioSource = audioSourceAndConfig.first
+                    activeAudioSource = audioSource
                     val sampleRate = audioSourceAndConfig.second
                     val stereo = audioSourceAndConfig.third
                     val liveStream = GenericStream(this, checker, videoSource, audioSource)
@@ -203,6 +206,14 @@ class BroadcastActivity : ComponentActivity() {
                         Spacer(Modifier.height(4.dp))
                         Text("кодек: H.264 • 1280×720 • 30 FPS")
                         Text("звук: AAC • ${sampleRateLabel(mode, mediaUris.firstOrNull())}")
+                        if (mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA") {
+                            Button(onClick = { switchCamera() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("ПЕРЕКЛЮЧИТЬ КАМЕРУ")
+                            }
+                        }
+                        Button(onClick = { toggleAudioMute() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (isAudioMuted()) "ВКЛЮЧИТЬ ЗВУК" else "ВЫКЛЮЧИТЬ ЗВУК")
+                        }
                         Text("транспорт: RTMP / RTMPS")
                         Text("сцена работает пока это окно открыто. android отдельно запросит системное разрешение на захват экрана.")
                     }
@@ -258,7 +269,33 @@ class BroadcastActivity : ComponentActivity() {
                 extractor.release()
             }
         }
+        if ((mode == "GAME" || mode == "GAME_CAMERA") && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
+            return Triple(MixAudioSource(projection!!), 44_100, true)
+        }
         return Triple(MicrophoneSource(), 44_100, true)
+    }
+
+    private fun switchCamera() {
+        when (val source = stream?.videoSource) {
+            is Camera2Source -> source.switchCamera()
+            is CompositeVideoSource -> source.switchCamera()
+        }
+    }
+
+    private fun toggleAudioMute() {
+        val muted = isAudioMuted()
+        when (val source = activeAudioSource) {
+            is MicrophoneSource -> if (muted) source.unMute() else source.mute()
+            is MixAudioSource -> if (muted) source.unMute() else source.mute()
+            is AudioFileSource -> if (muted) source.unMute() else source.mute()
+        }
+    }
+
+    private fun isAudioMuted(): Boolean = when (val source = activeAudioSource) {
+        is MicrophoneSource -> source.isMuted()
+        is MixAudioSource -> source.isMuted()
+        is AudioFileSource -> source.isMuted()
+        else -> false
     }
 
     private fun sampleRateLabel(mode: String, uri: Uri?): String =
@@ -285,6 +322,7 @@ class BroadcastActivity : ComponentActivity() {
     private fun stopStream() {
         runCatching { stream?.stopStream() }
         stream = null
+        activeAudioSource = null
         runCatching { projection?.stop() }
         projection = null
     }
