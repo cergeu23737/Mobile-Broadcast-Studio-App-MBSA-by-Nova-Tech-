@@ -67,6 +67,9 @@ private fun MBSAApp() {
     var mediaY by remember { mutableFloatStateOf(0f) }
     var captionX by remember { mutableFloatStateOf(0.05f) }
     var captionY by remember { mutableFloatStateOf(0.84f) }
+    var cameraX by remember { mutableFloatStateOf(0.68f) }
+    var cameraY by remember { mutableFloatStateOf(0.06f) }
+    var cameraScale by remember { mutableFloatStateOf(1f) }
     var outputWidth by remember { mutableIntStateOf(1280) }
     var videoBitrate by remember { mutableFloatStateOf(2500f) }
     var outputFps by remember { mutableFloatStateOf(30f) }
@@ -292,6 +295,15 @@ private fun MBSAApp() {
                                 Text("Будут доступны только форматы, которые реально поддерживает камера. Искусственные поля не добавляются.")
                             }
                         }
+                        if (mode.needsCamera && mode != StudioMode.CAMERA) {
+                            Text("РАСПОЛОЖЕНИЕ КАМЕРЫ • PiP", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            Text("горизонталь: ${(cameraX * 100).toInt()}%")
+                            Slider(value = cameraX, onValueChange = { cameraX = it }, valueRange = 0f..0.72f)
+                            Text("вертикаль: ${(cameraY * 100).toInt()}%")
+                            Slider(value = cameraY, onValueChange = { cameraY = it }, valueRange = 0f..0.72f)
+                            Text("размер: ${"%.2f".format(cameraScale)}×")
+                            Slider(value = cameraScale, onValueChange = { cameraScale = it }, valueRange = 0.5f..1.5f)
+                        }
                         Text(
                             if (mode.needsScreen && mode.needsCamera) "при запуске будут запрошены экран и камера, камера выводится отдельным PiP-слоем."
                             else if (mode.needsMedia && mode.needsCamera) "медиа будет основным слоем, камера — отдельным PiP-слоем."
@@ -391,6 +403,9 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_Y, mediaY)
                                             .putExtra(BroadcastActivity.EXTRA_CAPTION_X, captionX)
                                             .putExtra(BroadcastActivity.EXTRA_CAPTION_Y, captionY)
+                                            .putExtra(BroadcastActivity.EXTRA_CAMERA_X, cameraX)
+                                            .putExtra(BroadcastActivity.EXTRA_CAMERA_Y, cameraY)
+                                            .putExtra(BroadcastActivity.EXTRA_CAMERA_SCALE, cameraScale)
                                             .putExtra(BroadcastActivity.EXTRA_OUTPUT_WIDTH, outputWidth)
                                             .putExtra(BroadcastActivity.EXTRA_OUTPUT_HEIGHT, outputWidth * 9 / 16)
                                             .putExtra(BroadcastActivity.EXTRA_VIDEO_BITRATE, (videoBitrate * 1000).toInt())
