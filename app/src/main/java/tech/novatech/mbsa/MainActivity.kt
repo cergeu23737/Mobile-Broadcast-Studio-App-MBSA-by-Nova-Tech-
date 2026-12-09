@@ -67,6 +67,7 @@ private fun MBSAApp() {
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeMediaIndex by remember { mutableIntStateOf(0) }
+    val mediaVolumes = remember { mutableStateMapOf<String, Float>() }
     val layerTransforms = remember { mutableStateMapOf<String, LayerTransform>() }
     val captionLayers = remember { mutableStateListOf(CaptionLayer()) }
     var activeCaptionIndex by remember { mutableIntStateOf(0) }
@@ -134,7 +135,10 @@ private fun MBSAApp() {
     ) { uris ->
         uris.forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         selectedMedia = (selectedMedia + uris.map { it.toString() }).distinct()
-        uris.forEach { layerTransforms.putIfAbsent(it.toString(), LayerTransform()) }
+        uris.forEach { uri ->
+            layerTransforms.putIfAbsent(uri.toString(), LayerTransform())
+            mediaVolumes.putIfAbsent(uri.toString(), 1f)
+        }
         status = "Добавлено медиафайлов: ${selectedMedia.size}"
     }
 
@@ -284,6 +288,12 @@ private fun MBSAApp() {
                                         }
                                     }
                                 }
+                                Text("громкость: ${((mediaVolumes[mediaUri] ?: 1f) * 100).toInt()}%", color = Color.LightGray, fontSize = 11.sp)
+                                Slider(
+                                    value = mediaVolumes[mediaUri] ?: 1f,
+                                    onValueChange = { mediaVolumes[mediaUri] = it },
+                                    valueRange = 0f..1.5f
+                                )
                             }
                             SceneEditorPreview(
                                 mediaCount = selectedMedia.size,
@@ -514,6 +524,11 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_MODE, mode.name)
                                             .putExtra(BroadcastActivity.EXTRA_ENDPOINT, endpoint)
                                             .putStringArrayListExtra(BroadcastActivity.EXTRA_MEDIA, ArrayList(selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size))))
+                                            .putExtra(BroadcastActivity.EXTRA_MEDIA_VOLUMES, JSONArray().apply {
+                                                val ordered = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) +
+                                                    selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size))
+                                                ordered.forEach { uri -> put(mediaVolumes[uri] ?: 1f) }
+                                            }.toString())
                                             .putExtra(BroadcastActivity.EXTRA_CAPTIONS, JSONArray().apply {
                                                 captionLayers.forEach { layer ->
                                                     put(JSONObject().put("text", layer.text).put("x", layer.x).put("y", layer.y))

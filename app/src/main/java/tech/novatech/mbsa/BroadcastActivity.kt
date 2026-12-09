@@ -56,6 +56,7 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_MEDIA = "media"
         const val EXTRA_SCENE_TEXT = "scene_text"
         const val EXTRA_CAPTIONS = "captions"
+        const val EXTRA_MEDIA_VOLUMES = "media_volumes"
         const val EXTRA_MEDIA_SCALE = "media_scale"
         const val EXTRA_MEDIA_X = "media_x"
         const val EXTRA_MEDIA_Y = "media_y"
@@ -83,6 +84,10 @@ class BroadcastActivity : ComponentActivity() {
         val endpoint = intent.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         val mediaUris = intent.getStringArrayListExtra(EXTRA_MEDIA).orEmpty().mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
         val sceneText = intent.getStringExtra(EXTRA_SCENE_TEXT).orEmpty()
+        val mediaVolumes = runCatching {
+            val array = org.json.JSONArray(intent.getStringExtra(EXTRA_MEDIA_VOLUMES).orEmpty())
+            List(array.length()) { index -> array.optDouble(index, 1.0).toFloat().coerceIn(0f, 1.5f) }
+        }.getOrDefault(emptyList())
         val captionLayers = runCatching {
             val array = org.json.JSONArray(intent.getStringExtra(EXTRA_CAPTIONS).orEmpty())
             List(array.length()) { index ->
@@ -180,7 +185,7 @@ class BroadcastActivity : ComponentActivity() {
                         else -> error("неизвестный режим: $mode")
                     }
 
-                    val audioSourceAndConfig = createAudioSource(mode, mediaUris.firstOrNull())
+                    val audioSourceAndConfig = createAudioSource(mode, mediaUris, mediaVolumes)
                     val audioSource = audioSourceAndConfig.first
                     activeAudioSource = audioSource
                     val sampleRate = audioSourceAndConfig.second
@@ -339,30 +344,43 @@ class BroadcastActivity : ComponentActivity() {
         return BitmapSource(bitmap)
     }
 
-    private fun createAudioSource(mode: String, uri: Uri?): Triple<AudioSource, Int, Boolean> {
+    private fun createAudioSource(mode: String, mediaUris: List<Uri>, volumes: List<Float>): Triple<AudioSource, Int, Boolean> {
         // TV modes are media-only: never fall back to the device microphone.
         if (mode == "TV" || mode == "TV_CAMERA") {
-            requireNotNull(uri) { "не выбран медиафайл" }
-            val extractor = MediaExtractor()
-            try {
-                extractor.setDataSource(this, uri, null)
-                for (i in 0 until extractor.trackCount) {
-                    val format = extractor.getTrackFormat(i)
-                    val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
-                    if (mime.startsWith("audio/")) {
-                        val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                        return Triple(AudioFileSource(this, uri, true), rate, channels > 1)
+            data class TrackInfo(val uri: Uri, val sampleRate: Int, val channels: Int, val volume: Float)
+            val tracks = mediaUris.mapIndexedNotNull { index, uri ->
+                val extractor = MediaExtractor()
+                try {
+                    extractor.setDataSource(this, uri, null)
+                    var found: TrackInfo? = null
+                    for (i in 0 until extractor.trackCount) {
+                        val format = extractor.getTrackFormat(i)
+                        if (format.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")) {
+                            found = TrackInfo(
+                                uri,
+                                format.getInteger(MediaFormat.KEY_SAMPLE_RATE),
+                                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
+                                volumes.getOrNull(index) ?: 1f
+                            )
+                            break
+                        }
                     }
+                    found
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    extractor.release()
                 }
-            } catch (_: Exception) {
-                // Images and media without audio intentionally produce silence.
-            } finally {
-                extractor.release()
             }
-            // A still image or a silent video stays silent; never substitute the microphone.
-            return Triple(NoAudioSource(), 44_100, true)
+            val reference = tracks.firstOrNull() ?: return Triple(NoAudioSource(), 44_100, true)
+            // The encoder has one PCM format; only tracks with matching sample rate and channel count can be mixed.
+            val compatible = tracks.filter {
+                it.sampleRate == reference.sampleRate && it.channels == reference.channels
+            }
+            val mixer = MultiTrackAudioSource(this, compatible.map { it.uri to it.volume })
+            return Triple(mixer, reference.sampleRate, reference.channels > 1)
         }
+        val uri = mediaUris.firstOrNull()
         if (mode == "GAME" && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
             return Triple(InternalAudioSource(projection!!), 44_100, true)
         }

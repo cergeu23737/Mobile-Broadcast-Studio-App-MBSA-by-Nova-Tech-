@@ -1,0 +1,88 @@
+package tech.novatech.mbsa
+
+import android.content.Context
+import android.net.Uri
+import com.pedro.encoder.Frame
+import com.pedro.encoder.input.audio.GetMicrophoneData
+import com.pedro.encoder.input.sources.audio.AudioFileSource
+import com.pedro.encoder.input.sources.audio.AudioSource
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Mixes compatible audio tracks from TV scene media.
+ * The first audio-bearing source is the timing master.
+ */
+class MultiTrackAudioSource(
+    context: Context,
+    tracks: List<Pair<Uri, Float>>
+) : AudioSource() {
+    private data class PcmFrame(val bytes: ByteArray, val timestampUs: Long)
+
+    private val sources = tracks.map { (uri, _) -> AudioFileSource(context, uri, true) }
+    private val gains = tracks.map { (_, volume) -> volume.coerceIn(0f, 1.5f) }
+    private val latestFrames = arrayOfNulls<PcmFrame>(sources.size)
+    private val lock = Any()
+    @Volatile private var running = false
+
+    override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean): Boolean {
+        return sources.all { it.init(sampleRate, isStereo, echoCanceler, noiseSuppressor) }
+    }
+
+    override fun start(getMicrophoneData: GetMicrophoneData) {
+        this.getMicrophoneData = getMicrophoneData
+        if (running) return
+        running = true
+        sources.forEachIndexed { index, source ->
+            source.start(object : GetMicrophoneData {
+                override fun inputPCMData(frame: Frame) {
+                    val offset = frame.offset.coerceAtLeast(0)
+                    val size = frame.size.coerceAtMost(frame.buffer.size - offset).coerceAtLeast(0)
+                    if (size == 0) return
+                    val pcm = frame.buffer.copyOfRange(offset, offset + size)
+                    val snapshot = synchronized(lock) {
+                        latestFrames[index] = PcmFrame(pcm, frame.timeStamp)
+                        latestFrames.map { it }
+                    }
+                    if (index == 0 && running) emitMixed(pcm, frame.timeStamp, snapshot)
+                }
+            })
+        }
+    }
+
+    private fun emitMixed(master: ByteArray, timestampUs: Long, snapshot: List<PcmFrame?>) {
+        val output = ByteArray(master.size)
+        val sampleCount = master.size / 2
+        for (sample in 0 until sampleCount) {
+            val byteIndex = sample * 2
+            var mixed = 0f
+            for (trackIndex in sources.indices) {
+                val pcm = if (trackIndex == 0) master else {
+                    val candidate = snapshot.getOrNull(trackIndex) ?: continue
+                    if (abs(candidate.timestampUs - timestampUs) > 300_000L) continue
+                    candidate.bytes
+                }
+                if (byteIndex + 1 >= pcm.size) continue
+                val value = ((pcm[byteIndex].toInt() and 0xFF) or (pcm[byteIndex + 1].toInt() shl 8)).toShort().toInt()
+                mixed += value * gains[trackIndex]
+            }
+            val clipped = mixed.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            output[byteIndex] = (clipped and 0xFF).toByte()
+            output[byteIndex + 1] = ((clipped shr 8) and 0xFF).toByte()
+        }
+        getMicrophoneData?.inputPCMData(Frame(output, 0, output.size, timestampUs))
+    }
+
+    override fun stop() {
+        running = false
+        getMicrophoneData = null
+        sources.forEach { runCatching { it.stop() } }
+        synchronized(lock) { latestFrames.fill(null) }
+    }
+
+    override fun isRunning(): Boolean = running
+
+    override fun release() {
+        sources.forEach { runCatching { it.release() } }
+    }
+}
