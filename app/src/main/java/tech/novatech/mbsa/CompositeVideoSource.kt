@@ -210,6 +210,8 @@ class CompositeVideoSource(
         runCatching { camera.release() }
     }
 
+    fun switchCamera() { (camera as? com.pedro.encoder.input.sources.video.Camera2Source)?.switchCamera() }
+
     override fun isRunning(): Boolean = running
 
     override fun getOrientationConfig(): OrientationConfig = primary.getOrientationConfig()
