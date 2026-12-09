@@ -29,3 +29,17 @@ Android requires a user-approved MediaProjection session for screen capture. Cam
 Native Android application written in Kotlin with Jetpack Compose.
 
 The initial project establishes the mode-selection interface and mode-specific source requirements. Capture, camera, media composition, audio mixing, recording and streaming are developed as separate modules.
+
+
+## Custom RTMP / RTMPS profiles
+
+The app now includes a local profile manager for custom RTMP and RTMPS destinations:
+- profile name, server URL and stream key;
+- URL validation for `rtmp://` and `rtmps://`;
+- save, select, edit by loading into the form, and delete profiles.
+
+**Current limitation:** profiles are saved in app-local preferences. Stream keys are not encrypted in this first prototype. The profile screen does not yet transmit video; the encoder, audio pipeline and RTMP transport still need implementation.
+
+## Build APK
+
+GitHub Actions builds a debug APK on pushes to the default branch. Open the repository's **Actions → Android APK** workflow run and download the `MBSA-debug-apk` artifact after a successful run.
