@@ -133,7 +133,11 @@ class BroadcastActivity : ComponentActivity() {
                         status = "ошибка подключения: $reason"; live = false; starting = false; stopStream()
                     }
                     override fun onNewBitrate(bitrate: Long) = runOnUiThread {
-                        status = "эфир идёт • ${bitrate / 1000} кбит/с"; live = true
+                        status = if (live) {
+                            "сервер подключён • отправка: ${bitrate / 1000} кбит/с"
+                        } else {
+                            "кодирование: ${bitrate / 1000} кбит/с • ждём подтверждения RTMP-сервера"
+                        }
                     }
                     override fun onDisconnect() = runOnUiThread { status = "соединение закрыто"; live = false; starting = false }
                     override fun onAuthError() = runOnUiThread { status = "сервер отклонил ключ трансляции"; live = false; starting = false; stopStream() }
