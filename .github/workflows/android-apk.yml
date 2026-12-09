@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: mbsa-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
