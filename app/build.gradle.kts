@@ -25,6 +25,14 @@ android {
 }
 
 dependencies {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.jetbrains.kotlin" && requested.name.startsWith("kotlin-stdlib")) {
+                useVersion("2.2.20")
+                because("Keep Kotlin runtime aligned with the Kotlin compiler")
+            }
+        }
+    }
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -38,6 +46,6 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
-    implementation("com.github.pedroSG94.RootEncoder:library:2.8.1")
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
