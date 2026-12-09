@@ -292,8 +292,19 @@ private fun MBSAApp() {
                                 mediaY = mediaY,
                                 captionX = captionX,
                                 captionY = captionY,
-                                onMediaMove = { x, y -> mediaX = x; mediaY = y },
-                                onMediaScale = { mediaScale = it },
+                                onMediaMove = { x, y ->
+                                    mediaX = x
+                                    mediaY = y
+                                    selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                        layerTransforms[uri] = LayerTransform(mediaScale, x, y)
+                                    }
+                                },
+                                onMediaScale = { scale ->
+                                    mediaScale = scale
+                                    selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                        layerTransforms[uri] = LayerTransform(scale, mediaX, mediaY)
+                                    }
+                                },
                                 onCaptionMove = { x, y -> captionX = x; captionY = y }
                             )
                             OutlinedTextField(
