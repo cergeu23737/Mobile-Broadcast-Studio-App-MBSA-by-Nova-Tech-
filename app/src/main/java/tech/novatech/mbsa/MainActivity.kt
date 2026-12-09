@@ -59,6 +59,7 @@ private fun MBSAApp() {
     var selectedMode by remember { mutableStateOf<StudioMode?>(null) }
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
+    var sceneText by remember { mutableStateOf("") }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mbsa_rtmp_profiles", Context.MODE_PRIVATE) }
     var profileName by remember { mutableStateOf("") }
@@ -87,16 +88,6 @@ private fun MBSAApp() {
     ) { uris ->
         selectedMedia = (selectedMedia + uris.map { it.toString() }).distinct()
         status = "Добавлено медиафайлов: ${selectedMedia.size}"
-    }
-
-    val screenCaptureLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        status = if (result.resultCode == Activity.RESULT_OK) {
-            "Разрешение на захват экрана получено. Подключение движка захвата — следующий этап."
-        } else {
-            "Захват экрана отменён"
-        }
     }
 
     MaterialTheme(
@@ -144,6 +135,13 @@ private fun MBSAApp() {
                                 Text("Добавить видео или изображения")
                             }
                             Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
+                            OutlinedTextField(
+                                value = sceneText,
+                                onValueChange = { sceneText = it },
+                                label = { Text("Текстовый слой / подпись") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
                         }
                         when (mode) {
                             StudioMode.GAME, StudioMode.GAME_CAMERA -> {
@@ -164,25 +162,13 @@ private fun MBSAApp() {
                                 Text("Будут доступны только форматы, которые реально поддерживает камера. Искусственные поля не добавляются.")
                             }
                         }
-                        Button(
-                            onClick = {
-                                if (mode.needsScreen) {
-                                    val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                                    screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
-                                } else {
-                                    status = when {
-                                        mode.needsCamera -> "Режим выбран. Камера запрашивается при её включении."
-                                        mode.needsMedia -> "Режим выбран. Можно добавлять медиафайлы."
-                                        else -> "Режим выбран"
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Открыть студию")
-                        }
+                        Text(
+                            if (mode.needsScreen && mode.needsCamera) "при запуске будут запрошены экран и камера, камера выводится отдельным PiP-слоем."
+                            else if (mode.needsMedia && mode.needsCamera) "медиа будет основным слоем, камера — отдельным PiP-слоем."
+                            else "источники сцены будут подготовлены перед подключением к серверу.",
+                            color = Color.LightGray,
+                            fontSize = 12.sp
+                        )
                     } ?: Text("выбери один из пяти режимов, чтобы увидеть его источники и настройки.", color = Color.Gray)
                 }
                 item {
@@ -246,16 +232,19 @@ private fun MBSAApp() {
                         }
                     }
                     Text(rtmpMessage, color = MaterialTheme.colorScheme.secondary)
-                    if (selectedProfile != null && (selectedMode == StudioMode.GAME || selectedMode == StudioMode.CAMERA)) {
+                    if (selectedProfile != null && selectedMode != null) {
                         Button(
                             onClick = {
                                 val chosen = profiles.firstOrNull { it.name == selectedProfile }
-                                if (chosen != null) {
+                                val mode = selectedMode
+                                if (chosen != null && mode != null) {
                                     val endpoint = chosen.url.trimEnd('/') + "/" + chosen.key.trimStart('/')
                                     context.startActivity(
                                         Intent(context, BroadcastActivity::class.java)
-                                            .putExtra(BroadcastActivity.EXTRA_MODE, selectedMode!!.name)
+                                            .putExtra(BroadcastActivity.EXTRA_MODE, mode.name)
                                             .putExtra(BroadcastActivity.EXTRA_ENDPOINT, endpoint)
+                                            .putStringArrayListExtra(BroadcastActivity.EXTRA_MEDIA, ArrayList(selectedMedia))
+                                            .putExtra(BroadcastActivity.EXTRA_SCENE_TEXT, sceneText)
                                     )
                                 }
                             },
@@ -263,10 +252,10 @@ private fun MBSAApp() {
                         ) {
                             Icon(Icons.Default.Podcasts, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("НАЧАТЬ RTMP-ТРАНСЛЯЦИЮ")
+                            Text("НАЧАТЬ ЭФИР • ${selectedMode!!.title}")
                         }
                     }
-                    Text("RTMP-профили сохраняются локально. Ключ скрыт на экране, но пока не зашифрован. Реальное подключение к серверу и отправка видеопотока будут подключены вместе с RTMP-движком.", color = Color.Gray, fontSize = 12.sp)
+                    Text("RTMP/RTMPS: профиль сервера, ключ, источник сцены и управление эфиром. Для TV-режимов выбери хотя бы один медиафайл.", color = Color.Gray, fontSize = 12.sp)
                 }
                 item {
                     Text(status, color = MaterialTheme.colorScheme.secondary)
