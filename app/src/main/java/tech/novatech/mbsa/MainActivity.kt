@@ -329,7 +329,7 @@ private fun MBSAApp() {
                                 ) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Текстовый слой \${index + 1}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                            Text("Текстовый слой ${index + 1}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                                             IconButton(onClick = {
                                                 if (captionLayers.size > 1) {
                                                     captionLayers.removeAt(index)
@@ -346,12 +346,12 @@ private fun MBSAApp() {
                                             modifier = Modifier.fillMaxWidth(),
                                             singleLine = true
                                         )
-                                        Text("позиция X: \${"%.2f".format(layer.x)}")
+                                        Text("позиция X: ${"%.2f".format(layer.x)}")
                                         Slider(value = layer.x, onValueChange = { value ->
                                             captionLayers[index] = layer.copy(x = value)
                                             if (activeCaptionIndex == index) captionX = value
                                         }, valueRange = 0f..0.9f)
-                                        Text("позиция Y: \${"%.2f".format(layer.y)}")
+                                        Text("позиция Y: ${"%.2f".format(layer.y)}")
                                         Slider(value = layer.y, onValueChange = { value ->
                                             captionLayers[index] = layer.copy(y = value)
                                             if (activeCaptionIndex == index) captionY = value
