@@ -55,6 +55,7 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_ENDPOINT = "endpoint"
         const val EXTRA_MEDIA = "media"
         const val EXTRA_SCENE_TEXT = "scene_text"
+        const val EXTRA_CAPTIONS = "captions"
         const val EXTRA_MEDIA_SCALE = "media_scale"
         const val EXTRA_MEDIA_X = "media_x"
         const val EXTRA_MEDIA_Y = "media_y"
@@ -82,6 +83,13 @@ class BroadcastActivity : ComponentActivity() {
         val endpoint = intent.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         val mediaUris = intent.getStringArrayListExtra(EXTRA_MEDIA).orEmpty().mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
         val sceneText = intent.getStringExtra(EXTRA_SCENE_TEXT).orEmpty()
+        val captionLayers = runCatching {
+            val array = org.json.JSONArray(intent.getStringExtra(EXTRA_CAPTIONS).orEmpty())
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                CaptionLayer(item.optString("text"), item.optDouble("x", 0.05).toFloat(), item.optDouble("y", 0.84).toFloat())
+            }.filter { it.text.isNotBlank() }
+        }.getOrDefault(if (sceneText.isNotBlank()) listOf(CaptionLayer(sceneText)) else emptyList())
         val mediaScale = intent.getFloatExtra(EXTRA_MEDIA_SCALE, 1f)
         val mediaX = intent.getFloatExtra(EXTRA_MEDIA_X, 0f)
         val mediaY = intent.getFloatExtra(EXTRA_MEDIA_Y, 0f)
@@ -146,7 +154,7 @@ class BroadcastActivity : ComponentActivity() {
                         "CAMERA" -> Camera2Source(this)
                         "TV" -> {
                             val media = createMediaSource(mediaUris.firstOrNull())
-                            val caption = createCaptionSource(sceneText, captionX, captionY)
+                            val caption = createCaptionSource(captionLayers)
                             CompositeVideoSource(
                                 media,
                                 caption = caption,
@@ -160,7 +168,7 @@ class BroadcastActivity : ComponentActivity() {
                         "TV_CAMERA" -> CompositeVideoSource(
                             createMediaSource(mediaUris.firstOrNull()),
                             Camera2Source(this),
-                            createCaptionSource(sceneText, captionX, captionY),
+                            createCaptionSource(captionLayers),
                             primaryScale = effectiveMediaScale,
                             primaryOffsetX = effectiveMediaX,
                             primaryOffsetY = effectiveMediaY,
@@ -308,8 +316,9 @@ class BroadcastActivity : ComponentActivity() {
         }
     }
 
-    private fun createCaptionSource(text: String, x: Float, y: Float): VideoSource? {
-        if (text.isBlank()) return null
+    private fun createCaptionSource(layers: List<CaptionLayer>): VideoSource? {
+        val visibleLayers = layers.filter { it.text.isNotBlank() }
+        if (visibleLayers.isEmpty()) return null
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(175, 8, 10, 16) }
@@ -319,12 +328,14 @@ class BroadcastActivity : ComponentActivity() {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
         }
-        val label = text.take(90)
-        val panelWidth = (textPaint.measureText(label) + 64f).coerceAtMost(1180f)
-        val left = (x.coerceIn(0f, 0.95f) * 1280f).coerceIn(0f, 1280f - panelWidth - 8f)
-        val top = (y.coerceIn(0f, 0.9f) * 720f).coerceIn(0f, 648f)
-        canvas.drawRoundRect(left, top, left + panelWidth, top + 72f, 18f, 18f, panel)
-        canvas.drawText(label, left + 32f, top + 47f, textPaint)
+        visibleLayers.forEach { layer ->
+            val label = layer.text.take(90)
+            val panelWidth = (textPaint.measureText(label) + 64f).coerceAtMost(1180f)
+            val left = (layer.x.coerceIn(0f, 0.95f) * 1280f).coerceIn(0f, 1280f - panelWidth - 8f)
+            val top = (layer.y.coerceIn(0f, 0.9f) * 720f).coerceIn(0f, 648f)
+            canvas.drawRoundRect(left, top, left + panelWidth, top + 72f, 18f, 18f, panel)
+            canvas.drawText(label, left + 32f, top + 47f, textPaint)
+        }
         return BitmapSource(bitmap)
     }
 

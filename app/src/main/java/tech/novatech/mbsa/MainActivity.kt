@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 private data class RtmpProfile(val name: String, val url: String, val key: String)
 
 data class LayerTransform(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f)
+data class CaptionLayer(val text: String = "", val x: Float = 0.05f, val y: Float = 0.84f)
 
 private enum class StudioMode(
     val title: String,
@@ -67,7 +68,8 @@ private fun MBSAApp() {
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeMediaIndex by remember { mutableIntStateOf(0) }
     val layerTransforms = remember { mutableStateMapOf<String, LayerTransform>() }
-    var sceneText by remember { mutableStateOf("") }
+    val captionLayers = remember { mutableStateListOf(CaptionLayer()) }
+    var activeCaptionIndex by remember { mutableIntStateOf(0) }
     var mediaScale by remember { mutableFloatStateOf(1f) }
     var mediaX by remember { mutableFloatStateOf(0f) }
     var mediaY by remember { mutableFloatStateOf(0f) }
@@ -286,12 +288,12 @@ private fun MBSAApp() {
                             SceneEditorPreview(
                                 mediaCount = selectedMedia.size,
                                 mediaUris = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size)),
-                                caption = sceneText,
+                                caption = captionLayers.getOrNull(activeCaptionIndex)?.text.orEmpty(),
                                 mediaScale = mediaScale,
                                 mediaX = mediaX,
                                 mediaY = mediaY,
-                                captionX = captionX,
-                                captionY = captionY,
+                                captionX = captionLayers.getOrNull(activeCaptionIndex)?.x ?: captionX,
+                                captionY = captionLayers.getOrNull(activeCaptionIndex)?.y ?: captionY,
                                 onMediaMove = { x, y ->
                                     mediaX = x
                                     mediaY = y
@@ -305,15 +307,69 @@ private fun MBSAApp() {
                                         layerTransforms[uri] = LayerTransform(scale, mediaX, mediaY)
                                     }
                                 },
-                                onCaptionMove = { x, y -> captionX = x; captionY = y }
+                                onCaptionMove = { x, y ->
+                                    captionX = x
+                                    captionY = y
+                                    captionLayers.getOrNull(activeCaptionIndex)?.let { layer ->
+                                        captionLayers[activeCaptionIndex] = layer.copy(x = x, y = y)
+                                    }
+                                }
                             )
-                            OutlinedTextField(
-                                value = sceneText,
-                                onValueChange = { sceneText = it },
-                                label = { Text("Текстовый слой / подпись") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
+                            Text("ТЕКСТОВЫЕ СЛОИ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            captionLayers.forEachIndexed { index, layer ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        activeCaptionIndex = index
+                                        captionX = layer.x
+                                        captionY = layer.y
+                                    },
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (activeCaptionIndex == index) Color(0xFF292641) else Color(0xFF20232D)
+                                    )
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Текстовый слой \${index + 1}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                            IconButton(onClick = {
+                                                if (captionLayers.size > 1) {
+                                                    captionLayers.removeAt(index)
+                                                    activeCaptionIndex = activeCaptionIndex.coerceAtMost(captionLayers.lastIndex)
+                                                } else captionLayers[0] = CaptionLayer()
+                                            }) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Удалить текстовый слой", tint = Color(0xFFFF8585))
+                                            }
+                                        }
+                                        OutlinedTextField(
+                                            value = layer.text,
+                                            onValueChange = { value -> captionLayers[index] = layer.copy(text = value.take(90)) },
+                                            label = { Text("Текст") },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true
+                                        )
+                                        Text("позиция X: \${"%.2f".format(layer.x)}")
+                                        Slider(value = layer.x, onValueChange = { value ->
+                                            captionLayers[index] = layer.copy(x = value)
+                                            if (activeCaptionIndex == index) captionX = value
+                                        }, valueRange = 0f..0.9f)
+                                        Text("позиция Y: \${"%.2f".format(layer.y)}")
+                                        Slider(value = layer.y, onValueChange = { value ->
+                                            captionLayers[index] = layer.copy(y = value)
+                                            if (activeCaptionIndex == index) captionY = value
+                                        }, valueRange = 0f..0.9f)
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    captionLayers.add(CaptionLayer("Новый текст"))
+                                    activeCaptionIndex = captionLayers.lastIndex
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("ДОБАВИТЬ ТЕКСТОВЫЙ СЛОЙ")
+                            }
                             Text("РАСПОЛОЖЕНИЕ МЕДИА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                             Text("масштаб: ${"%.2f".format(mediaScale)}×")
                             Slider(value = mediaScale, onValueChange = {
@@ -336,11 +392,6 @@ private fun MBSAApp() {
                                     layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
                                 }
                             }, valueRange = -0.5f..0.5f)
-                            Text("РАСПОЛОЖЕНИЕ ТЕКСТА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                            Text("по горизонтали")
-                            Slider(value = captionX, onValueChange = { captionX = it }, valueRange = 0f..0.9f)
-                            Text("по вертикали")
-                            Slider(value = captionY, onValueChange = { captionY = it }, valueRange = 0f..0.9f)
                         }
                         when (mode) {
                             StudioMode.GAME, StudioMode.GAME_CAMERA -> {
@@ -463,7 +514,11 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_MODE, mode.name)
                                             .putExtra(BroadcastActivity.EXTRA_ENDPOINT, endpoint)
                                             .putStringArrayListExtra(BroadcastActivity.EXTRA_MEDIA, ArrayList(selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size))))
-                                            .putExtra(BroadcastActivity.EXTRA_SCENE_TEXT, sceneText)
+                                            .putExtra(BroadcastActivity.EXTRA_CAPTIONS, JSONArray().apply {
+                                                captionLayers.forEach { layer ->
+                                                    put(JSONObject().put("text", layer.text).put("x", layer.x).put("y", layer.y))
+                                                }
+                                            }.toString())
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_SCALE, mediaScale)
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_X, mediaX)
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_Y, mediaY)
