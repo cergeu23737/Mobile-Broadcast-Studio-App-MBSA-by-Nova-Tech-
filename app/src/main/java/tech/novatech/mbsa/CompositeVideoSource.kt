@@ -23,7 +23,10 @@ import kotlin.concurrent.thread
 class CompositeVideoSource(
     private val primary: VideoSource,
     private val camera: VideoSource? = null,
-    private val caption: VideoSource? = null
+    private val caption: VideoSource? = null,
+    private val primaryScale: Float = 1f,
+    private val primaryOffsetX: Float = 0f,
+    private val primaryOffsetY: Float = 0f
 ) : VideoSource() {
     @Volatile private var running = false
     private var renderThread: Thread? = null
@@ -79,7 +82,11 @@ class CompositeVideoSource(
                     primaryTexture?.updateTexImage()
                     cameraTexture?.updateTexImage()
                     captionTexture?.updateTexImage()
-                    GLES20.glViewport(0, 0, width, height)
+                    val scaledWidth = (width * primaryScale.coerceIn(1f, 2.5f)).toInt()
+                    val scaledHeight = (height * primaryScale.coerceIn(1f, 2.5f)).toInt()
+                    val left = (width - scaledWidth) / 2 + (primaryOffsetX.coerceIn(-0.75f, 0.75f) * width).toInt()
+                    val bottom = (height - scaledHeight) / 2 - (primaryOffsetY.coerceIn(-0.75f, 0.75f) * height).toInt()
+                    GLES20.glViewport(left, bottom, scaledWidth, scaledHeight)
                     drawTexture(primaryTexId, primaryTexture)
                     // Camera PiP: lower-right corner, with a small margin.
                     if (cameraTexture != null) {
