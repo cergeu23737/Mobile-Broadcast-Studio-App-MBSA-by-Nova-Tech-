@@ -2,10 +2,20 @@ package tech.novatech.mbsa
 
 import android.Manifest
 import android.app.Activity
-import android.content.Intent
+import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -26,83 +36,134 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
-import com.pedro.library.rtmp.RtmpCamera2
-import com.pedro.library.rtmp.RtmpDisplay
+import com.pedro.encoder.input.sources.audio.AudioFileSource
+import com.pedro.encoder.input.sources.audio.AudioSource
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.video.BitmapSource
+import com.pedro.encoder.input.sources.video.Camera2Source
+import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.input.sources.video.VideoFileSource
+import com.pedro.encoder.input.sources.video.VideoSource
+import com.pedro.library.generic.GenericStream
 
 class BroadcastActivity : ComponentActivity() {
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_ENDPOINT = "endpoint"
+        const val EXTRA_MEDIA = "media"
+        const val EXTRA_SCENE_TEXT = "scene_text"
     }
 
-    private var cameraStream: RtmpCamera2? = null
-    private var screenStream: RtmpDisplay? = null
+    private var stream: GenericStream? = null
+    private var projection: MediaProjection? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val mode = intent.getStringExtra(EXTRA_MODE) ?: "GAME"
         val endpoint = intent.getStringExtra(EXTRA_ENDPOINT).orEmpty()
+        val mediaUris = intent.getStringArrayListExtra(EXTRA_MEDIA).orEmpty().mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+        val sceneText = intent.getStringExtra(EXTRA_SCENE_TEXT).orEmpty()
+
         setContent {
-            var status by remember { mutableStateOf("готово к подключению") }
-            var running by remember { mutableStateOf(false) }
+            var status by remember { mutableStateOf("готово к запуску") }
+            var starting by remember { mutableStateOf(false) }
+            var live by remember { mutableStateOf(false) }
+
             val checker = remember {
                 object : ConnectChecker {
-                    override fun onConnectionStarted(url: String) { runOnUiThread { status = "подключение к RTMP-серверу…" } }
-                    override fun onConnectionSuccess() { runOnUiThread { status = "эфир идёт • подключено"; running = true } }
-                    override fun onConnectionFailed(reason: String) { runOnUiThread { status = "ошибка подключения: $reason"; stopStreaming(); running = false } }
-                    override fun onNewBitrate(bitrate: Long) { runOnUiThread { status = "эфир идёт • ${bitrate / 1000} кбит/с" } }
-                    override fun onDisconnect() { runOnUiThread { status = "соединение закрыто"; running = false } }
-                    override fun onAuthError() { runOnUiThread { status = "ошибка авторизации RTMP"; stopStreaming(); running = false } }
-                    override fun onAuthSuccess() { runOnUiThread { status = "сервер принял авторизацию" } }
+                    override fun onConnectionStarted(url: String) = runOnUiThread { status = "подключение к серверу…" }
+                    override fun onConnectionSuccess() = runOnUiThread { status = "эфир идёт • сервер подключён"; live = true; starting = false }
+                    override fun onConnectionFailed(reason: String) = runOnUiThread {
+                        status = "ошибка подключения: $reason"; live = false; starting = false; stopStream()
+                    }
+                    override fun onNewBitrate(bitrate: Long) = runOnUiThread {
+                        status = "эфир идёт • ${bitrate / 1000} кбит/с"; live = true
+                    }
+                    override fun onDisconnect() = runOnUiThread { status = "соединение закрыто"; live = false; starting = false }
+                    override fun onAuthError() = runOnUiThread { status = "сервер отклонил ключ трансляции"; live = false; starting = false; stopStream() }
+                    override fun onAuthSuccess() = runOnUiThread { status = "авторизация RTMP подтверждена" }
                 }
             }
-            val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                val data = result.data
-                if (result.resultCode == Activity.RESULT_OK && data != null) {
-                    try {
-                        val stream = RtmpDisplay(this, true, checker)
-                        stream.setIntentResult(result.resultCode, data)
-                        if (!stream.prepareVideo(1280, 720, 30, 2_500_000, 0, resources.displayMetrics.densityDpi) ||
-                            !stream.prepareAudio(128_000, 44_100, true, true, true)) {
-                            status = "устройство не смогло подготовить кодировщики видео/аудио"
-                            stream.stopStream()
-                        } else {
-                            screenStream = stream
-                            stream.startStream(endpoint)
-                            status = "запуск захвата экрана и отправки RTMP…"
+
+            fun startAfterPermissions(screenData: android.content.Intent? = null, resultCode: Int = Activity.RESULT_OK) {
+                try {
+                    val videoSource = when (mode) {
+                        "GAME" -> {
+                            val data = screenData ?: error("не получено разрешение на захват экрана")
+                            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                            projection = manager.getMediaProjection(resultCode, data)
+                            ScreenSource(this, projection!!)
                         }
-                    } catch (e: Exception) {
-                        status = "не удалось запустить захват экрана: ${e.message}"
+                        "GAME_CAMERA" -> {
+                            val data = screenData ?: error("не получено разрешение на захват экрана")
+                            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                            projection = manager.getMediaProjection(resultCode, data)
+                            CompositeVideoSource(ScreenSource(this, projection!!), Camera2Source(this))
+                        }
+                        "CAMERA" -> Camera2Source(this)
+                        "TV" -> createMediaSource(mediaUris.firstOrNull(), sceneText)
+                        "TV_CAMERA" -> CompositeVideoSource(
+                            createMediaSource(mediaUris.firstOrNull(), sceneText),
+                            Camera2Source(this)
+                        )
+                        else -> error("неизвестный режим: $mode")
                     }
-                } else status = "пользователь отменил захват экрана"
+
+                    val audioSourceAndConfig = createAudioSource(mode, mediaUris.firstOrNull())
+                    val audioSource = audioSourceAndConfig.first
+                    val sampleRate = audioSourceAndConfig.second
+                    val stereo = audioSourceAndConfig.third
+                    val liveStream = GenericStream(this, checker, videoSource, audioSource)
+                    stream = liveStream
+                    if (!liveStream.prepareVideo(1280, 720, 2_500_000, 30, 2, 0)) {
+                        error("устройство не поддерживает выбранный формат видео")
+                    }
+                    if (!liveStream.prepareAudio(sampleRate, stereo, 128_000, false, false)) {
+                        error("не удалось подготовить источник звука")
+                    }
+                    liveStream.startStream(endpoint)
+                    status = "кодирование запущено • ожидаем ответ RTMP-сервера"
+                    starting = true
+                } catch (e: Exception) {
+                    status = "не удалось запустить эфир: ${e.message ?: e.javaClass.simpleName}"
+                    starting = false
+                    live = false
+                    stopStream()
+                }
             }
-            val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-                val audioOk = grants[Manifest.permission.RECORD_AUDIO] == true ||
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                val cameraOk = mode != "CAMERA" || grants[Manifest.permission.CAMERA] == true ||
+
+            val projectionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                    startAfterPermissions(result.data, result.resultCode)
+                } else {
+                    status = "захват экрана отменён"
+                    starting = false
+                }
+            }
+
+            val permissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestMultiplePermissions()
+            ) { grants ->
+                val cameraNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                val cameraGranted = !cameraNeeded ||
+                    grants[Manifest.permission.CAMERA] == true ||
                     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (!audioOk || !cameraOk) {
-                    status = "нужны разрешения на микрофон" + if (mode == "CAMERA") " и камеру" else ""
-                } else if (mode == "GAME") {
+                val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true ||
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (!cameraGranted || !micGranted) {
+                    status = "для выбранной сцены нужны разрешения камеры и микрофона"
+                    starting = false
+                } else if (mode == "GAME" || mode == "GAME_CAMERA") {
                     val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     projectionLauncher.launch(manager.createScreenCaptureIntent())
                 } else {
-                    try {
-                        val stream = RtmpCamera2(this, checker)
-                        if (!stream.prepareVideo(1280, 720, 30, 2_500_000, 2, 0) ||
-                            !stream.prepareAudio(128_000, 44_100, true, true, true)) {
-                            status = "устройство не смогло подготовить кодировщики камеры"
-                            stream.stopStream()
-                        } else {
-                            cameraStream = stream
-                            stream.startStream(endpoint)
-                            status = "запуск камеры и отправки RTMP…"
-                        }
-                    } catch (e: Exception) {
-                        status = "ошибка запуска камеры: ${e.message}"
-                    }
+                    startAfterPermissions()
                 }
             }
+
             MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
@@ -110,43 +171,126 @@ class BroadcastActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Text("MBSA • LIVE", style = MaterialTheme.typography.headlineMedium)
-                        Text(if (mode == "GAME") "источник: экран устройства" else "источник: камера")
-                        Text(status)
-                        Button(
-                            onClick = {
-                                if (running || cameraStream != null || screenStream != null) {
-                                    stopStreaming()
-                                    running = false
-                                    status = "трансляция остановлена"
-                                } else {
-                                    val required = if (mode == "CAMERA")
-                                        arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-                                    else arrayOf(Manifest.permission.RECORD_AUDIO)
-                                    permissionLauncher.launch(required)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (running || cameraStream != null || screenStream != null) "ОСТАНОВИТЬ ЭФИР" else "НАЧАТЬ ЭФИР") }
+                        Text(modeLabel(mode), style = MaterialTheme.typography.titleMedium)
+                        Text("источники: ${sourceLabel(mode)}")
+                        if ((mode == "TV" || mode == "TV_CAMERA") && mediaUris.isEmpty()) {
+                            Text("для TV Mode сначала добавь видео или изображение в медиасцену.")
+                        } else {
+                            Text(status)
+                            Button(
+                                enabled = !starting,
+                                onClick = {
+                                    if (live || stream != null) {
+                                        stopStream()
+                                        live = false
+                                        starting = false
+                                        status = "эфир остановлен"
+                                    } else {
+                                        starting = true
+                                        val cameraNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                                        val permissions = buildList {
+                                            if (cameraNeeded) add(Manifest.permission.CAMERA)
+                                            add(Manifest.permission.RECORD_AUDIO)
+                                        }.toTypedArray()
+                                        permissionLauncher.launch(permissions)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (live || stream != null) "ОСТАНОВИТЬ ЭФИР" else if (starting) "ЗАПУСК…" else "НАЧАТЬ ТРАНСЛЯЦИЮ")
+                            }
+                        }
                         Spacer(Modifier.height(4.dp))
-                        Text("видео: H.264 • 1280×720 • 30 FPS")
-                        Text("аудио: AAC • 44,1 кГц")
-                        Text("протокол: RTMP / RTMPS")
-                        Text("не закрывай это окно во время эфира. для захвата экрана android отдельно покажет системное подтверждение.")
+                        Text("кодек: H.264 • 1280×720 • 30 FPS")
+                        Text("звук: AAC • ${sampleRateLabel(mode, mediaUris.firstOrNull())}")
+                        Text("транспорт: RTMP / RTMPS")
+                        Text("сцена работает пока это окно открыто. android отдельно запросит системное разрешение на захват экрана.")
                     }
                 }
             }
         }
     }
 
-    private fun stopStreaming() {
-        runCatching { cameraStream?.stopStream() }
-        runCatching { screenStream?.stopStream() }
-        cameraStream = null
-        screenStream = null
+    private fun createMediaSource(uri: Uri?, sceneText: String): VideoSource {
+        requireNotNull(uri) { "в TV Mode не выбран медиафайл" }
+        val mime = contentResolver.getType(uri).orEmpty()
+        return if (mime.startsWith("video/")) {
+            VideoFileSource(this, uri, true)
+        } else {
+            val bitmap = contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "не удалось открыть изображение" }
+                BitmapFactory.decodeStream(input)
+            } ?: error("не удалось декодировать изображение")
+            if (sceneText.isNotBlank()) drawCaption(bitmap, sceneText) else bitmap.let { it }
+            BitmapSource(bitmap)
+        }
+    }
+
+    private fun drawCaption(bitmap: Bitmap, text: String) {
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = (bitmap.width * 0.045f).coerceIn(28f, 64f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+        }
+        val x = bitmap.width * 0.05f
+        val y = bitmap.height * 0.9f
+        canvas.drawText(text.take(90), x, y, paint)
+    }
+
+    private fun createAudioSource(mode: String, uri: Uri?): Triple<AudioSource, Int, Boolean> {
+        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) {
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(this, uri, null)
+                for (i in 0 until extractor.trackCount) {
+                    val format = extractor.getTrackFormat(i)
+                    val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+                    if (mime.startsWith("audio/")) {
+                        val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        return Triple(AudioFileSource(this, uri, true), rate, channels > 1)
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                extractor.release()
+            }
+        }
+        return Triple(MicrophoneSource(), 44_100, true)
+    }
+
+    private fun sampleRateLabel(mode: String, uri: Uri?): String =
+        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) "аудио из файла или микрофон" else "44,1 кГц"
+
+    private fun modeLabel(mode: String) = when (mode) {
+        "GAME" -> "Game Mode"
+        "CAMERA" -> "Camera Mode"
+        "TV" -> "TV Mode"
+        "GAME_CAMERA" -> "Gamer With Camera"
+        "TV_CAMERA" -> "TV With Camera"
+        else -> mode
+    }
+
+    private fun sourceLabel(mode: String) = when (mode) {
+        "GAME" -> "экран"
+        "CAMERA" -> "камера"
+        "TV" -> "видеофайл / изображение"
+        "GAME_CAMERA" -> "экран + камера PiP"
+        "TV_CAMERA" -> "медиа + камера PiP"
+        else -> "неизвестно"
+    }
+
+    private fun stopStream() {
+        runCatching { stream?.stopStream() }
+        stream = null
+        runCatching { projection?.stop() }
+        projection = null
     }
 
     override fun onDestroy() {
-        stopStreaming()
+        stopStream()
         super.onDestroy()
     }
 }
