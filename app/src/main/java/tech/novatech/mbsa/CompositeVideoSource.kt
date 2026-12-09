@@ -26,7 +26,10 @@ class CompositeVideoSource(
     private val caption: VideoSource? = null,
     private val primaryScale: Float = 1f,
     private val primaryOffsetX: Float = 0f,
-    private val primaryOffsetY: Float = 0f
+    private val primaryOffsetY: Float = 0f,
+    private val cameraOffsetX: Float = 0.68f,
+    private val cameraOffsetY: Float = 0.06f,
+    private val cameraScale: Float = 1f
 ) : VideoSource() {
     @Volatile private var running = false
     private var renderThread: Thread? = null
@@ -90,8 +93,11 @@ class CompositeVideoSource(
                     drawTexture(primaryTexId, primaryTexture)
                     // Camera PiP: lower-right corner, with a small margin.
                     if (cameraTexture != null) {
-                        GLES20.glViewport((width * 0.68f).toInt(), (height * 0.06f).toInt(),
-                            (width * 0.28f).toInt(), (height * 0.28f).toInt())
+                        val pipWidth = (width * 0.28f * cameraScale.coerceIn(0.5f, 1.5f)).toInt().coerceAtLeast(1)
+                        val pipHeight = (height * 0.28f * cameraScale.coerceIn(0.5f, 1.5f)).toInt().coerceAtLeast(1)
+                        val pipLeft = (cameraOffsetX.coerceIn(0f, 0.72f) * width).toInt().coerceIn(0, width - pipWidth)
+                        val pipBottom = (cameraOffsetY.coerceIn(0f, 0.72f) * height).toInt().coerceIn(0, height - pipHeight)
+                        GLES20.glViewport(pipLeft, pipBottom, pipWidth, pipHeight)
                         drawTexture(cameraTexId, cameraTexture)
                     }
                     if (captionTexture != null) {
