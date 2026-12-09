@@ -85,6 +85,9 @@ class CompositeVideoSource(
                     primaryTexture?.updateTexImage()
                     cameraTexture?.updateTexImage()
                     captionTexture?.updateTexImage()
+                    GLES20.glViewport(0, 0, width, height)
+                    GLES20.glClearColor(0f, 0f, 0f, 1f)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
                     val scaledWidth = (width * primaryScale.coerceIn(1f, 2.5f)).toInt()
                     val scaledHeight = (height * primaryScale.coerceIn(1f, 2.5f)).toInt()
                     val left = (width - scaledWidth) / 2 + (primaryOffsetX.coerceIn(-0.75f, 0.75f) * width).toInt()
@@ -94,7 +97,7 @@ class CompositeVideoSource(
                     // Camera PiP: lower-right corner, with a small margin.
                     if (cameraTexture != null) {
                         val pipWidth = (width * 0.28f * cameraScale.coerceIn(0.5f, 1.5f)).toInt().coerceAtLeast(1)
-                        val pipHeight = (height * 0.28f * cameraScale.coerceIn(0.5f, 1.5f)).toInt().coerceAtLeast(1)
+                        val pipHeight = (pipWidth * 9f / 16f).toInt().coerceAtLeast(1)
                         val pipLeft = (cameraOffsetX.coerceIn(0f, 0.72f) * width).toInt().coerceIn(0, width - pipWidth)
                         val pipBottom = (cameraOffsetY.coerceIn(0f, 0.72f) * height).toInt().coerceIn(0, height - pipHeight)
                         GLES20.glViewport(pipLeft, pipBottom, pipWidth, pipHeight)
