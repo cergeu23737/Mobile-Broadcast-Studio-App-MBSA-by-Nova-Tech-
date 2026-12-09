@@ -115,6 +115,7 @@ private fun MBSAApp() {
     val mediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
+        uris.forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         selectedMedia = (selectedMedia + uris.map { it.toString() }).distinct()
         status = "Добавлено медиафайлов: ${selectedMedia.size}"
     }
@@ -204,6 +205,7 @@ private fun MBSAApp() {
                                 captionX = captionX,
                                 captionY = captionY,
                                 onMediaMove = { x, y -> mediaX = x; mediaY = y },
+                                onMediaScale = { mediaScale = it },
                                 onCaptionMove = { x, y -> captionX = x; captionY = y }
                             )
                             OutlinedTextField(
