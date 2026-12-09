@@ -140,7 +140,8 @@ class BroadcastActivity : ComponentActivity() {
                                 caption = caption,
                                 primaryScale = mediaScale,
                                 primaryOffsetX = mediaX,
-                                primaryOffsetY = mediaY
+                                primaryOffsetY = mediaY,
+                                extraLayers = mediaUris.drop(1).map { createMediaSource(it) }
                             )
                         }
                         "TV_CAMERA" -> CompositeVideoSource(
@@ -152,7 +153,8 @@ class BroadcastActivity : ComponentActivity() {
                             primaryOffsetY = mediaY,
                             cameraOffsetX = cameraX,
                             cameraOffsetY = cameraY,
-                            cameraScale = cameraScale
+                            cameraScale = cameraScale,
+                            extraLayers = mediaUris.drop(1).map { createMediaSource(it) }
                         )
                         else -> error("неизвестный режим: $mode")
                     }
