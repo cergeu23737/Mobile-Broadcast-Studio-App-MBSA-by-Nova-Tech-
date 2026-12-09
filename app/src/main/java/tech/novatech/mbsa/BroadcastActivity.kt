@@ -159,10 +159,12 @@ class BroadcastActivity : ComponentActivity() {
                 val cameraGranted = !cameraNeeded ||
                     grants[Manifest.permission.CAMERA] == true ||
                     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true ||
+                val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                val micGranted = !micNeeded ||
+                    grants[Manifest.permission.RECORD_AUDIO] == true ||
                     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (!cameraGranted || !micGranted) {
-                    status = "для выбранной сцены нужны разрешения камеры и микрофона"
+                    status = "не выданы разрешения, необходимые для выбранного режима"
                     starting = false
                 } else if (mode == "GAME" || mode == "GAME_CAMERA") {
                     val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -196,10 +198,15 @@ class BroadcastActivity : ComponentActivity() {
                                     } else {
                                         starting = true
                                         val cameraNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                                        val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
                                         val permissions = buildList {
                                             if (cameraNeeded) add(Manifest.permission.CAMERA)
-                                            add(Manifest.permission.RECORD_AUDIO)
+                                            if (micNeeded) add(Manifest.permission.RECORD_AUDIO)
                                         }.toTypedArray()
+                                        if (permissions.isEmpty()) {
+                                            startAfterPermissions()
+                                            return@Button
+                                        }
                                         permissionLauncher.launch(permissions)
                                     }
                                 },
@@ -260,7 +267,9 @@ class BroadcastActivity : ComponentActivity() {
     }
 
     private fun createAudioSource(mode: String, uri: Uri?): Triple<AudioSource, Int, Boolean> {
-        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) {
+        // TV modes are media-only: never fall back to the device microphone.
+        if (mode == "TV" || mode == "TV_CAMERA") {
+            requireNotNull(uri) { "не выбран медиафайл" }
             val extractor = MediaExtractor()
             try {
                 extractor.setDataSource(this, uri, null)
@@ -273,10 +282,10 @@ class BroadcastActivity : ComponentActivity() {
                         return Triple(AudioFileSource(this, uri, true), rate, channels > 1)
                     }
                 }
-            } catch (_: Exception) {
             } finally {
                 extractor.release()
             }
+            error("в выбранном медиафайле нет аудиодорожки. микрофон в TV-режиме отключён.")
         }
         if ((mode == "GAME" || mode == "GAME_CAMERA") && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
             return Triple(MixAudioSource(projection!!), 44_100, true)
@@ -308,7 +317,7 @@ class BroadcastActivity : ComponentActivity() {
     }
 
     private fun sampleRateLabel(mode: String, uri: Uri?): String =
-        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) "аудио из файла или микрофон" else "44,1 кГц"
+        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) "только аудио из медиафайла" else "44,1 кГц"
 
     private fun modeLabel(mode: String) = when (mode) {
         "GAME" -> "Game Mode"
