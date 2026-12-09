@@ -3,6 +3,7 @@ package tech.novatech.mbsa
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MBSAApp() {
     var selectedMode by remember { mutableStateOf<StudioMode?>(null) }
+    var modeConfirmed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     var sceneText by remember { mutableStateOf("") }
@@ -83,6 +85,24 @@ private fun MBSAApp() {
         profiles = items
     }
 
+    val modePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val mode = selectedMode
+        val cameraNeeded = mode?.needsCamera == true
+        val micNeeded = mode == StudioMode.CAMERA || mode == StudioMode.GAME_CAMERA
+        val cameraOk = !cameraNeeded || grants[android.Manifest.permission.CAMERA] == true ||
+            context.checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val micOk = !micNeeded || grants[android.Manifest.permission.RECORD_AUDIO] == true ||
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (cameraOk && micOk) {
+            modeConfirmed = true
+            status = "режим выбран • разрешения получены"
+        } else {
+            status = "не все разрешения для выбранного режима выданы"
+        }
+    }
+
     val mediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -99,20 +119,51 @@ private fun MBSAApp() {
         )
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            if (!modeConfirmed) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text("MBSA", fontSize = 36.sp, fontWeight = FontWeight.Black)
+                    Text("MOBILE BROADCAST STUDIO APP", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 2.sp)
+                    Text("сначала выбери режим", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("после выбора приложение запросит только нужные разрешения.", color = Color.LightGray)
+                    StudioMode.entries.forEach { mode ->
+                        ModeCard(mode, selectedMode == mode) { selectedMode = mode }
+                    }
+                    Button(
+                        enabled = selectedMode != null,
+                        onClick = {
+                            val mode = selectedMode ?: return@Button
+                            val permissions = buildList {
+                                if (mode.needsCamera) add(android.Manifest.permission.CAMERA)
+                                if (mode == StudioMode.CAMERA || mode == StudioMode.GAME_CAMERA) {
+                                    add(android.Manifest.permission.RECORD_AUDIO)
+                                }
+                            }.toTypedArray()
+                            if (permissions.isEmpty()) {
+                                modeConfirmed = true
+                                status = "режим выбран"
+                            } else {
+                                modePermissionLauncher.launch(permissions)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("ПРОДОЛЖИТЬ В СТУДИЮ") }
+                    Text(status, color = MaterialTheme.colorScheme.secondary)
+                    Text("разрешение на захват экрана Android покажет отдельно при запуске Game Mode.", color = Color.Gray, fontSize = 12.sp)
+                }
+            } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    Text("MBSA", fontSize = 34.sp, fontWeight = FontWeight.Black)
-                    Text("MOBILE BROADCAST STUDIO APP", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 2.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("выбери режим студии", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                }
-                items(StudioMode.entries.size) { index ->
-                    val mode = StudioMode.entries[index]
-                    ModeCard(mode, selectedMode == mode) { selectedMode = mode }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("MBSA • STUDIO", fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { modeConfirmed = false }) { Text("СМЕНИТЬ РЕЖИМ") }
+                    }
                 }
                 item {
                     selectedMode?.let { mode ->
@@ -261,6 +312,7 @@ private fun MBSAApp() {
                     Text(status, color = MaterialTheme.colorScheme.secondary)
                     Text("Nova Tech • MBSA 0.1.0", color = Color.Gray, fontSize = 12.sp)
                 }
+            }
             }
         }
     }
