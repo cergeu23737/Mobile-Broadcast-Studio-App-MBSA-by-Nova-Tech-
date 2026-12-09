@@ -60,6 +60,27 @@ private fun MBSAApp() {
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mbsa_rtmp_profiles", Context.MODE_PRIVATE) }
+    var profileName by remember { mutableStateOf("") }
+    var rtmpUrl by remember { mutableStateOf("") }
+    var streamKey by remember { mutableStateOf("") }
+    var rtmpMessage by remember { mutableStateOf("Профили ещё не настроены") }
+    var profiles by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("profiles", "[]"))
+            List(array.length()) { i ->
+                val item = array.getJSONObject(i)
+                RtmpProfile(item.getString("name"), item.getString("url"), item.getString("key"))
+            }
+        }.getOrDefault(emptyList()))
+    }
+    var selectedProfile by remember { mutableStateOf<String?>(null) }
+    fun persistProfiles(items: List<RtmpProfile>) {
+        val array = JSONArray()
+        items.forEach { p -> array.put(JSONObject().put("name", p.name).put("url", p.url).put("key", p.key)) }
+        prefs.edit().putString("profiles", array.toString()).apply()
+        profiles = items
+    }
 
     val mediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
