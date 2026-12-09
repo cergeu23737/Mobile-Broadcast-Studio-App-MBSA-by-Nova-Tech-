@@ -57,6 +57,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MBSAApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mbsa_rtmp_profiles", Context.MODE_PRIVATE) }
     var selectedMode by remember { mutableStateOf<StudioMode?>(null) }
     var modeConfirmed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Студия готова") }
@@ -71,12 +73,18 @@ private fun MBSAApp() {
     var cameraX by remember { mutableFloatStateOf(0.68f) }
     var cameraY by remember { mutableFloatStateOf(0.06f) }
     var cameraScale by remember { mutableFloatStateOf(1f) }
-    var outputWidth by remember { mutableIntStateOf(1280) }
-    var videoBitrate by remember { mutableFloatStateOf(2500f) }
-    var outputFps by remember { mutableFloatStateOf(30f) }
-    var audioBitrate by remember { mutableFloatStateOf(128f) }
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("mbsa_rtmp_profiles", Context.MODE_PRIVATE) }
+    var outputWidth by remember { mutableIntStateOf(prefs.getInt("output_width", 1280)) }
+    var videoBitrate by remember { mutableFloatStateOf(prefs.getFloat("video_bitrate", 2500f)) }
+    var outputFps by remember { mutableFloatStateOf(prefs.getFloat("output_fps", 30f)) }
+    var audioBitrate by remember { mutableFloatStateOf(prefs.getFloat("audio_bitrate", 128f)) }
+    LaunchedEffect(outputWidth, videoBitrate, outputFps, audioBitrate) {
+        prefs.edit()
+            .putInt("output_width", outputWidth)
+            .putFloat("video_bitrate", videoBitrate)
+            .putFloat("output_fps", outputFps)
+            .putFloat("audio_bitrate", audioBitrate)
+            .apply()
+    }
     var profileName by remember { mutableStateOf("") }
     var rtmpUrl by remember { mutableStateOf("") }
     var streamKey by remember { mutableStateOf("") }
