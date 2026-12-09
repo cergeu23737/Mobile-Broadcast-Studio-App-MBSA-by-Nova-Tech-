@@ -9,6 +9,7 @@
         android:label="MBSA"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".BroadcastActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
