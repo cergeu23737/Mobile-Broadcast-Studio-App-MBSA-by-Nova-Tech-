@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 
 private data class RtmpProfile(val name: String, val url: String, val key: String)
 
+data class LayerTransform(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f)
+
 private enum class StudioMode(
     val title: String,
     val description: String,
@@ -64,6 +66,7 @@ private fun MBSAApp() {
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeMediaIndex by remember { mutableIntStateOf(0) }
+    val layerTransforms = remember { mutableStateMapOf<String, LayerTransform>() }
     var sceneText by remember { mutableStateOf("") }
     var mediaScale by remember { mutableFloatStateOf(1f) }
     var mediaX by remember { mutableFloatStateOf(0f) }
@@ -129,6 +132,7 @@ private fun MBSAApp() {
     ) { uris ->
         uris.forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         selectedMedia = (selectedMedia + uris.map { it.toString() }).distinct()
+        uris.forEach { layerTransforms.putIfAbsent(it.toString(), LayerTransform()) }
         status = "Добавлено медиафайлов: ${selectedMedia.size}"
     }
 
@@ -210,7 +214,13 @@ private fun MBSAApp() {
                             Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
                             selectedMedia.forEachIndexed { index, mediaUri ->
                                 Card(
-                                    modifier = Modifier.fillMaxWidth().clickable { activeMediaIndex = index },
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        activeMediaIndex = index
+                                        val transform = layerTransforms[mediaUri] ?: LayerTransform()
+                                        mediaScale = transform.scale
+                                        mediaX = transform.x
+                                        mediaY = transform.y
+                                    },
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (activeMediaIndex == index) Color(0xFF292641) else Color(0xFF20232D)
                                     ),
@@ -295,11 +305,26 @@ private fun MBSAApp() {
                             )
                             Text("РАСПОЛОЖЕНИЕ МЕДИА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                             Text("масштаб: ${"%.2f".format(mediaScale)}×")
-                            Slider(value = mediaScale, onValueChange = { mediaScale = it }, valueRange = 1f..2.5f)
+                            Slider(value = mediaScale, onValueChange = {
+                                mediaScale = it
+                                selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                    layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
+                                }
+                            }, valueRange = 0.5f..2.5f)
                             Text("сдвиг по горизонтали")
-                            Slider(value = mediaX, onValueChange = { mediaX = it }, valueRange = -0.5f..0.5f)
+                            Slider(value = mediaX, onValueChange = {
+                                mediaX = it
+                                selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                    layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
+                                }
+                            }, valueRange = -0.5f..0.5f)
                             Text("сдвиг по вертикали")
-                            Slider(value = mediaY, onValueChange = { mediaY = it }, valueRange = -0.5f..0.5f)
+                            Slider(value = mediaY, onValueChange = {
+                                mediaY = it
+                                selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                    layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
+                                }
+                            }, valueRange = -0.5f..0.5f)
                             Text("РАСПОЛОЖЕНИЕ ТЕКСТА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                             Text("по горизонтали")
                             Slider(value = captionX, onValueChange = { captionX = it }, valueRange = 0f..0.9f)
@@ -431,6 +456,14 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_SCALE, mediaScale)
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_X, mediaX)
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_Y, mediaY)
+                                            .putExtra(BroadcastActivity.EXTRA_LAYER_TRANSFORMS, JSONArray().apply {
+                                                val ordered = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) +
+                                                    selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size))
+                                                ordered.forEach { uri ->
+                                                    val t = layerTransforms[uri] ?: LayerTransform()
+                                                    put(JSONObject().put("scale", t.scale).put("x", t.x).put("y", t.y))
+                                                }
+                                            }.toString())
                                             .putExtra(BroadcastActivity.EXTRA_CAPTION_X, captionX)
                                             .putExtra(BroadcastActivity.EXTRA_CAPTION_Y, captionY)
                                             .putExtra(BroadcastActivity.EXTRA_CAMERA_X, cameraX)

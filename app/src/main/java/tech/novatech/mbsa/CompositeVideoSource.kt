@@ -30,7 +30,8 @@ class CompositeVideoSource(
     private val cameraOffsetX: Float = 0.68f,
     private val cameraOffsetY: Float = 0.06f,
     private val cameraScale: Float = 1f,
-    private val extraLayers: List<VideoSource> = emptyList()
+    private val extraLayers: List<VideoSource> = emptyList(),
+    private val extraLayerTransforms: List<LayerTransform> = emptyList()
 ) : VideoSource() {
     @Volatile private var running = false
     private var renderThread: Thread? = null
@@ -109,14 +110,22 @@ class CompositeVideoSource(
                     // Secondary media sources appear as compact 16:9 tiles across the upper area.
                     // The first selected source remains the full-frame background.
                     extraTextures.forEachIndexed { index, texture ->
-                        val tileWidth = (width * 0.24f).toInt().coerceAtLeast(1)
-                        val tileHeight = (tileWidth * 9f / 16f).toInt().coerceAtLeast(1)
+                        val transform = extraLayerTransforms.getOrNull(index) ?: LayerTransform()
+                        val scale = transform.scale.coerceIn(0.5f, 2.5f)
+                        val baseWidth = (width * 0.24f).toInt().coerceAtLeast(1)
+                        val baseHeight = (baseWidth * 9f / 16f).toInt().coerceAtLeast(1)
+                        val tileWidth = (baseWidth * scale).toInt().coerceIn(1, width)
+                        val tileHeight = (baseHeight * scale).toInt().coerceIn(1, height)
                         val column = index % 3
                         val row = index / 3
                         val gap = (width * 0.025f).toInt()
-                        val tileLeft = (gap + column * (tileWidth + gap)).coerceIn(0, width - tileWidth)
-                        val tileTop = gap + row * (tileHeight + gap)
-                        val tileBottom = (height - tileTop - tileHeight).coerceIn(0, height - tileHeight)
+                        val baseLeft = gap + column * (baseWidth + gap)
+                        val baseTop = gap + row * (baseHeight + gap)
+                        val tileLeft = (baseLeft + (transform.x.coerceIn(-0.5f, 0.5f) * width).toInt())
+                            .coerceIn(0, width - tileWidth)
+                        val baseBottom = height - baseTop - baseHeight
+                        val tileBottom = (baseBottom + (transform.y.coerceIn(-0.5f, 0.5f) * height).toInt())
+                            .coerceIn(0, height - tileHeight)
                         GLES20.glViewport(tileLeft, tileBottom, tileWidth, tileHeight)
                         drawTexture(extraTextureIds[index], texture)
                     }

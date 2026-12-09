@@ -58,6 +58,7 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_MEDIA_SCALE = "media_scale"
         const val EXTRA_MEDIA_X = "media_x"
         const val EXTRA_MEDIA_Y = "media_y"
+        const val EXTRA_LAYER_TRANSFORMS = "layer_transforms"
         const val EXTRA_CAPTION_X = "caption_x"
         const val EXTRA_CAPTION_Y = "caption_y"
         const val EXTRA_CAMERA_X = "camera_x"
@@ -84,6 +85,17 @@ class BroadcastActivity : ComponentActivity() {
         val mediaScale = intent.getFloatExtra(EXTRA_MEDIA_SCALE, 1f)
         val mediaX = intent.getFloatExtra(EXTRA_MEDIA_X, 0f)
         val mediaY = intent.getFloatExtra(EXTRA_MEDIA_Y, 0f)
+        val layerTransforms = runCatching {
+            val array = org.json.JSONArray(intent.getStringExtra(EXTRA_LAYER_TRANSFORMS).orEmpty())
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                LayerTransform(item.optDouble("scale", 1.0).toFloat(), item.optDouble("x", 0.0).toFloat(), item.optDouble("y", 0.0).toFloat())
+            }
+        }.getOrDefault(emptyList())
+        val primaryTransform = layerTransforms.firstOrNull()
+        val effectiveMediaScale = primaryTransform?.scale ?: mediaScale
+        val effectiveMediaX = primaryTransform?.x ?: mediaX
+        val effectiveMediaY = primaryTransform?.y ?: mediaY
         val captionX = intent.getFloatExtra(EXTRA_CAPTION_X, 0.05f)
         val captionY = intent.getFloatExtra(EXTRA_CAPTION_Y, 0.84f)
         val cameraX = intent.getFloatExtra(EXTRA_CAMERA_X, 0.68f)
@@ -138,19 +150,20 @@ class BroadcastActivity : ComponentActivity() {
                             CompositeVideoSource(
                                 media,
                                 caption = caption,
-                                primaryScale = mediaScale,
-                                primaryOffsetX = mediaX,
-                                primaryOffsetY = mediaY,
-                                extraLayers = mediaUris.drop(1).map { createMediaSource(it) }
+                                primaryScale = effectiveMediaScale,
+                                primaryOffsetX = effectiveMediaX,
+                                primaryOffsetY = effectiveMediaY,
+                                extraLayers = mediaUris.drop(1).map { createMediaSource(it) },
+                                extraLayerTransforms = layerTransforms.drop(1)
                             )
                         }
                         "TV_CAMERA" -> CompositeVideoSource(
                             createMediaSource(mediaUris.firstOrNull()),
                             Camera2Source(this),
                             createCaptionSource(sceneText, captionX, captionY),
-                            primaryScale = mediaScale,
-                            primaryOffsetX = mediaX,
-                            primaryOffsetY = mediaY,
+                            primaryScale = effectiveMediaScale,
+                            primaryOffsetX = effectiveMediaX,
+                            primaryOffsetY = effectiveMediaY,
                             cameraOffsetX = cameraX,
                             cameraOffsetY = cameraY,
                             cameraScale = cameraScale,
