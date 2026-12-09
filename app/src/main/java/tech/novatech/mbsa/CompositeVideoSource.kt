@@ -60,6 +60,8 @@ class CompositeVideoSource(
         cameraTexture = SurfaceTexture(cameraTexId).apply { setDefaultBufferSize(width, height) }
         primary.start(primaryTexture!!)
         camera.start(cameraTexture!!)
+        // EGL contexts are thread-affine: release it here before the render thread takes ownership.
+        EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         running = true
         renderThread = thread(name = "MBSA-Scene-Compositor") {
             val frameNs = 1_000_000_000L / fps.coerceAtLeast(1)
@@ -83,6 +85,9 @@ class CompositeVideoSource(
                     try { Thread.sleep(remaining / 1_000_000L, (remaining % 1_000_000L).toInt()) }
                     catch (_: InterruptedException) { break }
                 }
+            }
+            runCatching {
+                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             }
         }
     }
@@ -122,8 +127,10 @@ class CompositeVideoSource(
         }
         val contextAttrs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
         eglContext = EGL14.eglCreateContext(eglDisplay, configs[0], EGL14.EGL_NO_CONTEXT, contextAttrs, 0)
+        check(eglContext != EGL14.EGL_NO_CONTEXT) { "EGL context creation failed" }
         outputSurface = Surface(output)
         eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, configs[0], outputSurface, intArrayOf(EGL14.EGL_NONE), 0)
+        check(eglSurface != EGL14.EGL_NO_SURFACE) { "EGL output surface creation failed" }
         check(EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) { "EGL context unavailable" }
         val vertex = """
             attribute vec4 aPosition;
