@@ -1,0 +1,212 @@
+package tech.novatech.mbsa
+
+import android.graphics.SurfaceTexture
+import android.view.Surface
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import com.pedro.encoder.input.sources.OrientationConfig
+import com.pedro.encoder.input.sources.video.VideoSource
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.concurrent.thread
+
+/**
+ * Combines a primary source (screen or media) with a live camera picture-in-picture.
+ * The two source SurfaceTextures are composited into the encoder SurfaceTexture using GLES.
+ */
+class CompositeVideoSource(
+    private val primary: VideoSource,
+    private val camera: VideoSource
+) : VideoSource() {
+    @Volatile private var running = false
+    private var renderThread: Thread? = null
+    private var outputSurface: Surface? = null
+    private var primaryTexture: SurfaceTexture? = null
+    private var cameraTexture: SurfaceTexture? = null
+    private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var program = 0
+    private var primaryTexId = 0
+    private var cameraTexId = 0
+    private var positionHandle = 0
+    private var texCoordHandle = 0
+    private var matrixHandle = 0
+    private var samplerHandle = 0
+    private val matrix = FloatArray(16)
+    private val vertices = floatBuffer(floatArrayOf(-1f,-1f, 1f,-1f, -1f,1f, 1f,1f))
+    private val texCoords = floatBuffer(floatArrayOf(0f,1f, 1f,1f, 0f,0f, 1f,0f))
+
+    override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean {
+        val primaryOk = primary.init(width, height, fps, rotation)
+        val cameraOk = camera.init(width, height, fps, rotation)
+        return primaryOk && cameraOk
+    }
+
+    override fun start(surfaceTexture: SurfaceTexture) {
+        this.surfaceTexture = surfaceTexture
+        if (running) return
+        surfaceTexture.setDefaultBufferSize(width, height)
+        initEgl(surfaceTexture)
+        primaryTexId = createExternalTexture()
+        cameraTexId = createExternalTexture()
+        primaryTexture = SurfaceTexture(primaryTexId).apply { setDefaultBufferSize(width, height) }
+        cameraTexture = SurfaceTexture(cameraTexId).apply { setDefaultBufferSize(width, height) }
+        primary.start(primaryTexture!!)
+        camera.start(cameraTexture!!)
+        running = true
+        renderThread = thread(name = "MBSA-Scene-Compositor") {
+            val frameNs = 1_000_000_000L / fps.coerceAtLeast(1)
+            while (running) {
+                val started = System.nanoTime()
+                try {
+                    EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+                    primaryTexture?.updateTexImage()
+                    cameraTexture?.updateTexImage()
+                    GLES20.glViewport(0, 0, width, height)
+                    drawTexture(primaryTexId, primaryTexture)
+                    // Camera PiP: lower-right corner, with a small margin.
+                    GLES20.glViewport((width * 0.68f).toInt(), (height * 0.06f).toInt(),
+                        (width * 0.28f).toInt(), (height * 0.28f).toInt())
+                    drawTexture(cameraTexId, cameraTexture)
+                    EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+                } catch (_: Exception) {
+                }
+                val remaining = frameNs - (System.nanoTime() - started)
+                if (remaining > 0) {
+                    try { Thread.sleep(remaining / 1_000_000L, (remaining % 1_000_000L).toInt()) }
+                    catch (_: InterruptedException) { break }
+                }
+            }
+        }
+    }
+
+    private fun drawTexture(textureId: Int, texture: SurfaceTexture?) {
+        if (texture == null) return
+        texture.getTransformMatrix(matrix)
+        GLES20.glUseProgram(program)
+        vertices.position(0)
+        GLES20.glEnableVertexAttribArray(positionHandle)
+        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, vertices)
+        texCoords.position(0)
+        GLES20.glEnableVertexAttribArray(texCoordHandle)
+        GLES20.glVertexAttribPointer(texCoordHandle, 2, GLES20.GL_FLOAT, false, 0, texCoords)
+        GLES20.glUniformMatrix4fv(matrixHandle, 1, false, matrix, 0)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+        GLES20.glUniform1i(samplerHandle, 0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(positionHandle)
+        GLES20.glDisableVertexAttribArray(texCoordHandle)
+    }
+
+    private fun initEgl(output: SurfaceTexture) {
+        eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val versions = IntArray(2)
+        check(EGL14.eglInitialize(eglDisplay, versions, 0, versions, 1)) { "EGL initialization failed" }
+        val configAttrs = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_NONE
+        )
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        check(EGL14.eglChooseConfig(eglDisplay, configAttrs, 0, configs, 0, 1, count, 0) && count[0] > 0) {
+            "No EGL config"
+        }
+        val contextAttrs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+        eglContext = EGL14.eglCreateContext(eglDisplay, configs[0], EGL14.EGL_NO_CONTEXT, contextAttrs, 0)
+        outputSurface = Surface(output)
+        eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, configs[0], outputSurface, intArrayOf(EGL14.EGL_NONE), 0)
+        check(EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) { "EGL context unavailable" }
+        val vertex = """
+            attribute vec4 aPosition;
+            attribute vec2 aTexCoord;
+            uniform mat4 uTexMatrix;
+            varying vec2 vTexCoord;
+            void main() {
+              gl_Position = aPosition;
+              vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;
+            }
+        """.trimIndent()
+        val fragment = """
+            #extension GL_OES_EGL_image_external : require
+            precision mediump float;
+            varying vec2 vTexCoord;
+            uniform samplerExternalOES sTexture;
+            void main() { gl_FragColor = texture2D(sTexture, vTexCoord); }
+        """.trimIndent()
+        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
+        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragment)
+        program = GLES20.glCreateProgram().also {
+            GLES20.glAttachShader(it, vs); GLES20.glAttachShader(it, fs); GLES20.glLinkProgram(it)
+            val linked = IntArray(1); GLES20.glGetProgramiv(it, GLES20.GL_LINK_STATUS, linked, 0)
+            check(linked[0] == GLES20.GL_TRUE) { GLES20.glGetProgramInfoLog(it) }
+        }
+        GLES20.glDeleteShader(vs); GLES20.glDeleteShader(fs)
+        positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
+        texCoordHandle = GLES20.glGetAttribLocation(program, "aTexCoord")
+        matrixHandle = GLES20.glGetUniformLocation(program, "uTexMatrix")
+        samplerHandle = GLES20.glGetUniformLocation(program, "sTexture")
+    }
+
+    private fun compileShader(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, source)
+        GLES20.glCompileShader(shader)
+        val compiled = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compiled, 0)
+        check(compiled[0] == GLES20.GL_TRUE) { GLES20.glGetShaderInfoLog(shader) }
+        return shader
+    }
+
+    private fun createExternalTexture(): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, ids[0])
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        return ids[0]
+    }
+
+    override fun stop() {
+        running = false
+        renderThread?.interrupt()
+        runCatching { renderThread?.join(1000) }
+        renderThread = null
+        runCatching { primary.stop() }
+        runCatching { camera.stop() }
+        primaryTexture?.release(); primaryTexture = null
+        cameraTexture?.release(); cameraTexture = null
+        if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+            runCatching { EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT) }
+            if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglSurface)
+            if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
+            EGL14.eglTerminate(eglDisplay)
+        }
+        eglDisplay = EGL14.EGL_NO_DISPLAY
+        eglContext = EGL14.EGL_NO_CONTEXT
+        eglSurface = EGL14.EGL_NO_SURFACE
+        outputSurface?.release(); outputSurface = null
+    }
+
+    override fun release() {
+        runCatching { primary.release() }
+        runCatching { camera.release() }
+    }
+
+    override fun isRunning(): Boolean = running
+
+    override fun getOrientationConfig(): OrientationConfig = primary.getOrientationConfig()
+
+    private fun floatBuffer(values: FloatArray): FloatBuffer =
+        ByteBuffer.allocateDirect(values.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(values).position(0) }
+}
