@@ -60,6 +60,9 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_MEDIA_Y = "media_y"
         const val EXTRA_CAPTION_X = "caption_x"
         const val EXTRA_CAPTION_Y = "caption_y"
+        const val EXTRA_CAMERA_X = "camera_x"
+        const val EXTRA_CAMERA_Y = "camera_y"
+        const val EXTRA_CAMERA_SCALE = "camera_scale"
         const val EXTRA_OUTPUT_WIDTH = "output_width"
         const val EXTRA_OUTPUT_HEIGHT = "output_height"
         const val EXTRA_VIDEO_BITRATE = "video_bitrate"
@@ -83,6 +86,9 @@ class BroadcastActivity : ComponentActivity() {
         val mediaY = intent.getFloatExtra(EXTRA_MEDIA_Y, 0f)
         val captionX = intent.getFloatExtra(EXTRA_CAPTION_X, 0.05f)
         val captionY = intent.getFloatExtra(EXTRA_CAPTION_Y, 0.84f)
+        val cameraX = intent.getFloatExtra(EXTRA_CAMERA_X, 0.68f)
+        val cameraY = intent.getFloatExtra(EXTRA_CAMERA_Y, 0.06f)
+        val cameraScale = intent.getFloatExtra(EXTRA_CAMERA_SCALE, 1f)
         val outputWidth = intent.getIntExtra(EXTRA_OUTPUT_WIDTH, 1280)
         val outputHeight = intent.getIntExtra(EXTRA_OUTPUT_HEIGHT, 720)
         val videoBitrate = intent.getIntExtra(EXTRA_VIDEO_BITRATE, 2_500_000)
@@ -123,7 +129,7 @@ class BroadcastActivity : ComponentActivity() {
                             val data = screenData ?: error("не получено разрешение на захват экрана")
                             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                             projection = manager.getMediaProjection(resultCode, data)
-                            CompositeVideoSource(ScreenSource(this, projection!!), Camera2Source(this))
+                            CompositeVideoSource(ScreenSource(this, projection!!), Camera2Source(this), cameraOffsetX = cameraX, cameraOffsetY = cameraY, cameraScale = cameraScale)
                         }
                         "CAMERA" -> Camera2Source(this)
                         "TV" -> {
@@ -143,7 +149,10 @@ class BroadcastActivity : ComponentActivity() {
                             createCaptionSource(sceneText, captionX, captionY),
                             primaryScale = mediaScale,
                             primaryOffsetX = mediaX,
-                            primaryOffsetY = mediaY
+                            primaryOffsetY = mediaY,
+                            cameraOffsetX = cameraX,
+                            cameraOffsetY = cameraY,
+                            cameraScale = cameraScale
                         )
                         else -> error("неизвестный режим: $mode")
                     }
