@@ -29,7 +29,8 @@ class CompositeVideoSource(
     private val primaryOffsetY: Float = 0f,
     private val cameraOffsetX: Float = 0.68f,
     private val cameraOffsetY: Float = 0.06f,
-    private val cameraScale: Float = 1f
+    private val cameraScale: Float = 1f,
+    private val extraLayers: List<VideoSource> = emptyList()
 ) : VideoSource() {
     @Volatile private var running = false
     private var renderThread: Thread? = null
@@ -37,6 +38,8 @@ class CompositeVideoSource(
     private var primaryTexture: SurfaceTexture? = null
     private var cameraTexture: SurfaceTexture? = null
     private var captionTexture: SurfaceTexture? = null
+    private val extraTextures = mutableListOf<SurfaceTexture>()
+    private val extraTextureIds = mutableListOf<Int>()
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
@@ -56,7 +59,8 @@ class CompositeVideoSource(
         val primaryOk = primary.init(width, height, fps, rotation)
         val cameraOk = camera?.init(width, height, fps, rotation) ?: true
         val captionOk = caption?.init(width, height, fps, rotation) ?: true
-        return primaryOk && cameraOk && captionOk
+        val extraOk = extraLayers.map { it.init(width, height, fps, rotation) }.all { it }
+        return primaryOk && cameraOk && captionOk && extraOk
     }
 
     override fun start(surfaceTexture: SurfaceTexture) {
@@ -67,12 +71,19 @@ class CompositeVideoSource(
         primaryTexId = createExternalTexture()
         cameraTexId = if (camera != null) createExternalTexture() else 0
         captionTexId = if (caption != null) createExternalTexture() else 0
+        extraTextureIds.clear()
+        extraTextures.clear()
+        extraLayers.forEach {
+            extraTextureIds += createExternalTexture()
+            extraTextures += SurfaceTexture(extraTextureIds.last()).apply { setDefaultBufferSize(width, height) }
+        }
         primaryTexture = SurfaceTexture(primaryTexId).apply { setDefaultBufferSize(width, height) }
         cameraTexture = if (camera != null) SurfaceTexture(cameraTexId).apply { setDefaultBufferSize(width, height) } else null
         captionTexture = if (caption != null) SurfaceTexture(captionTexId).apply { setDefaultBufferSize(width, height) } else null
         primary.start(primaryTexture!!)
         camera?.start(cameraTexture!!)
         caption?.start(captionTexture!!)
+        extraLayers.forEachIndexed { index, source -> source.start(extraTextures[index]) }
         // EGL contexts are thread-affine: release it here before the render thread takes ownership.
         EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         running = true
@@ -85,6 +96,7 @@ class CompositeVideoSource(
                     primaryTexture?.updateTexImage()
                     cameraTexture?.updateTexImage()
                     captionTexture?.updateTexImage()
+                    extraTextures.forEach { it.updateTexImage() }
                     GLES20.glViewport(0, 0, width, height)
                     GLES20.glClearColor(0f, 0f, 0f, 1f)
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
@@ -94,6 +106,11 @@ class CompositeVideoSource(
                     val bottom = (height - scaledHeight) / 2 - (primaryOffsetY.coerceIn(-0.75f, 0.75f) * height).toInt()
                     GLES20.glViewport(left, bottom, scaledWidth, scaledHeight)
                     drawTexture(primaryTexId, primaryTexture)
+                    // Additional media sources are full-frame overlays, rendered in list order.
+                    extraTextures.forEachIndexed { index, texture ->
+                        GLES20.glViewport(0, 0, width, height)
+                        drawTexture(extraTextureIds[index], texture)
+                    }
                     // Camera PiP: lower-right corner, with a small margin.
                     if (cameraTexture != null) {
                         val pipWidth = (width * 0.28f * cameraScale.coerceIn(0.5f, 1.5f)).toInt().coerceAtLeast(1)
@@ -225,9 +242,13 @@ class CompositeVideoSource(
         runCatching { primary.stop() }
         runCatching { camera?.stop() }
         runCatching { caption?.stop() }
+        extraLayers.forEach { runCatching { it.stop() } }
         primaryTexture?.release(); primaryTexture = null
         cameraTexture?.release(); cameraTexture = null
         captionTexture?.release(); captionTexture = null
+        extraTextures.forEach { runCatching { it.release() } }
+        extraTextures.clear()
+        extraTextureIds.clear()
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
             runCatching { EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT) }
             if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglSurface)
@@ -244,6 +265,7 @@ class CompositeVideoSource(
         runCatching { primary.release() }
         runCatching { camera?.release() }
         runCatching { caption?.release() }
+        extraLayers.forEach { runCatching { it.release() } }
     }
 
     fun switchCamera() { (camera as? com.pedro.encoder.input.sources.video.Camera2Source)?.switchCamera() }
