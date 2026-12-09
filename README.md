@@ -1,45 +1,43 @@
 # MBSA — Mobile Broadcast Studio App
 
-**By Nova Tech**
+**Nova Tech**
 
-MBSA is an Android broadcast and production studio with five independent operating modes.
+MBSA is a native Android broadcast studio built with Kotlin, Jetpack Compose and RootEncoder.
 
-## Operating modes
+## Studio modes
 
-| Mode | Inputs | Aspect-ratio behavior |
-|---|---|---|
-| Game Mode | Screen capture | Configurable canvas and letterboxing/padding behavior |
-| Camera Mode | Camera | Camera-specific controls and supported output formats |
-| TV Mode | Video, images, text and media scenes | No camera, no screen capture, no letterbox fields |
-| Gamer With Camera | Screen capture + camera | Game canvas behavior plus camera overlay |
-| TV With Camera | TV media scenes + camera | Camera-supported formats such as 16:9, 4:3 and 1:1; no artificial fields when the camera supports the selected format |
+- **Game Mode** — screen capture and internal device audio where Android supports playback capture.
+- **Camera Mode** — camera video and microphone audio.
+- **TV Mode** — selected video or image as the scene; audio is taken only from the selected media file. Images and silent videos remain silent. The microphone and camera are not used.
+- **Gamer With Camera** — screen capture, camera picture-in-picture, game audio and microphone.
+- **TV With Camera** — media scene with camera picture-in-picture; audio still comes only from the media file. No microphone audio.
 
-## Mode-dependent permissions and sources
+## Scene controls
 
-- TV Mode must not request camera or screen-capture access.
-- Game Mode requests screen-capture consent only when the user starts screen capture.
-- Camera Mode requests camera access only when the user enables the camera.
-- Gamer With Camera can use both screen capture and camera.
-- TV With Camera uses media sources and camera, but never screen capture.
+- Select the operating mode before entering the studio.
+- Request only the runtime permissions needed by the selected mode. Android's separate screen-capture consent appears when starting a game capture.
+- Add media and a text caption in TV modes.
+- Adjust media scale and horizontal/vertical position.
+- Adjust caption horizontal/vertical position.
+- Configure 720p/1080p output, video bitrate, frame rate and audio bitrate.
 
-Android requires a user-approved MediaProjection session for screen capture. Camera access is subject to Android permissions and device capabilities.
+## Streaming
 
-## Project
+- RTMP and RTMPS profiles with server URL and stream key.
+- Profile data is stored locally on the device.
+- H.264 video and AAC audio are prepared through RootEncoder.
+- Connection status, bitrate updates, start and stop controls are shown in the broadcast screen.
 
-Native Android application written in Kotlin with Jetpack Compose.
+For Telegram Live, enter the server URL and stream key supplied by Telegram in a profile. The endpoint is assembled from the server URL and key.
 
-The initial project establishes the mode-selection interface and mode-specific source requirements. Capture, camera, media composition, audio mixing, recording and streaming are developed as separate modules.
+## Current limitations
 
+- The current scene editor uses position and scale sliders; it does not yet have a live draggable preview.
+- TV mode currently uses the first selected media item; playlist switching is not implemented.
+- Camera picture-in-picture position is currently fixed.
+- Profiles are stored in app preferences; stream keys are not encrypted yet.
+- A successful Android build does not prove a successful live broadcast. RTMP/Telegram streaming still requires testing on a physical device against a real server. No successful Telegram test is claimed yet.
 
-## Custom RTMP / RTMPS profiles
+## Build
 
-The app now includes a local profile manager for custom RTMP and RTMPS destinations:
-- profile name, server URL and stream key;
-- URL validation for `rtmp://` and `rtmps://`;
-- save, select, edit by loading into the form, and delete profiles.
-
-**Current limitation:** profiles are saved in app-local preferences. Stream keys are not encrypted in this first prototype. The profile screen does not yet transmit video; the encoder, audio pipeline and RTMP transport still need implementation.
-
-## Build APK
-
-GitHub Actions builds a debug APK on pushes to the default branch. Open the repository's **Actions → Android APK** workflow run and download the `MBSA-debug-apk` artifact after a successful run.
+GitHub Actions builds a debug APK on pushes to the default branch. Open Actions → Android APK and download the MBSA-debug-apk artifact after a successful run.
