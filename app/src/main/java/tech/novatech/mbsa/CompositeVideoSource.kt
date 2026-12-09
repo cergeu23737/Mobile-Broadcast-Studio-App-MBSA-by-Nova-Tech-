@@ -22,19 +22,22 @@ import kotlin.concurrent.thread
  */
 class CompositeVideoSource(
     private val primary: VideoSource,
-    private val camera: VideoSource
+    private val camera: VideoSource? = null,
+    private val caption: VideoSource? = null
 ) : VideoSource() {
     @Volatile private var running = false
     private var renderThread: Thread? = null
     private var outputSurface: Surface? = null
     private var primaryTexture: SurfaceTexture? = null
     private var cameraTexture: SurfaceTexture? = null
+    private var captionTexture: SurfaceTexture? = null
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var program = 0
     private var primaryTexId = 0
     private var cameraTexId = 0
+    private var captionTexId = 0
     private var positionHandle = 0
     private var texCoordHandle = 0
     private var matrixHandle = 0
@@ -45,8 +48,9 @@ class CompositeVideoSource(
 
     override fun create(width: Int, height: Int, fps: Int, rotation: Int): Boolean {
         val primaryOk = primary.init(width, height, fps, rotation)
-        val cameraOk = camera.init(width, height, fps, rotation)
-        return primaryOk && cameraOk
+        val cameraOk = camera?.init(width, height, fps, rotation) ?: true
+        val captionOk = caption?.init(width, height, fps, rotation) ?: true
+        return primaryOk && cameraOk && captionOk
     }
 
     override fun start(surfaceTexture: SurfaceTexture) {
@@ -55,11 +59,14 @@ class CompositeVideoSource(
         surfaceTexture.setDefaultBufferSize(width, height)
         initEgl(surfaceTexture)
         primaryTexId = createExternalTexture()
-        cameraTexId = createExternalTexture()
+        cameraTexId = if (camera != null) createExternalTexture() else 0
+        captionTexId = if (caption != null) createExternalTexture() else 0
         primaryTexture = SurfaceTexture(primaryTexId).apply { setDefaultBufferSize(width, height) }
-        cameraTexture = SurfaceTexture(cameraTexId).apply { setDefaultBufferSize(width, height) }
+        cameraTexture = if (camera != null) SurfaceTexture(cameraTexId).apply { setDefaultBufferSize(width, height) } else null
+        captionTexture = if (caption != null) SurfaceTexture(captionTexId).apply { setDefaultBufferSize(width, height) } else null
         primary.start(primaryTexture!!)
-        camera.start(cameraTexture!!)
+        camera?.start(cameraTexture!!)
+        caption?.start(captionTexture!!)
         // EGL contexts are thread-affine: release it here before the render thread takes ownership.
         EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         running = true
@@ -71,12 +78,22 @@ class CompositeVideoSource(
                     EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
                     primaryTexture?.updateTexImage()
                     cameraTexture?.updateTexImage()
+                    captionTexture?.updateTexImage()
                     GLES20.glViewport(0, 0, width, height)
                     drawTexture(primaryTexId, primaryTexture)
                     // Camera PiP: lower-right corner, with a small margin.
-                    GLES20.glViewport((width * 0.68f).toInt(), (height * 0.06f).toInt(),
-                        (width * 0.28f).toInt(), (height * 0.28f).toInt())
-                    drawTexture(cameraTexId, cameraTexture)
+                    if (cameraTexture != null) {
+                        GLES20.glViewport((width * 0.68f).toInt(), (height * 0.06f).toInt(),
+                            (width * 0.28f).toInt(), (height * 0.28f).toInt())
+                        drawTexture(cameraTexId, cameraTexture)
+                    }
+                    if (captionTexture != null) {
+                        GLES20.glViewport(0, 0, width, height)
+                        GLES20.glEnable(GLES20.GL_BLEND)
+                        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                        drawTexture(captionTexId, captionTexture)
+                        GLES20.glDisable(GLES20.GL_BLEND)
+                    }
                     EGL14.eglSwapBuffers(eglDisplay, eglSurface)
                 } catch (_: Exception) {
                 }
@@ -190,9 +207,11 @@ class CompositeVideoSource(
         runCatching { renderThread?.join(1000) }
         renderThread = null
         runCatching { primary.stop() }
-        runCatching { camera.stop() }
+        runCatching { camera?.stop() }
+        runCatching { caption?.stop() }
         primaryTexture?.release(); primaryTexture = null
         cameraTexture?.release(); cameraTexture = null
+        captionTexture?.release(); captionTexture = null
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
             runCatching { EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT) }
             if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglSurface)
@@ -207,7 +226,8 @@ class CompositeVideoSource(
 
     override fun release() {
         runCatching { primary.release() }
-        runCatching { camera.release() }
+        runCatching { camera?.release() }
+        runCatching { caption?.release() }
     }
 
     fun switchCamera() { (camera as? com.pedro.encoder.input.sources.video.Camera2Source)?.switchCamera() }
