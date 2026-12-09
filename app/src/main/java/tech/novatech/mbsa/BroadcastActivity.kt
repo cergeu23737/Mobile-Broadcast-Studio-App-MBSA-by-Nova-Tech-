@@ -38,6 +38,7 @@ import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.AudioFileSource
 import com.pedro.encoder.input.sources.audio.AudioSource
+import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
@@ -319,15 +320,21 @@ class BroadcastActivity : ComponentActivity() {
                         return Triple(AudioFileSource(this, uri, true), rate, channels > 1)
                     }
                 }
+            } catch (_: Exception) {
+                // Images and media without audio intentionally produce silence.
             } finally {
                 extractor.release()
             }
             // A still image or a silent video stays silent; never substitute the microphone.
             return Triple(NoAudioSource(), 44_100, true)
         }
-        if ((mode == "GAME" || mode == "GAME_CAMERA") && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
+        if (mode == "GAME" && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
+            return Triple(InternalAudioSource(projection!!), 44_100, true)
+        }
+        if (mode == "GAME_CAMERA" && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
             return Triple(MixAudioSource(projection!!), 44_100, true)
         }
+        if (mode == "GAME") return Triple(NoAudioSource(), 44_100, true)
         return Triple(MicrophoneSource(), 44_100, true)
     }
 
@@ -355,7 +362,7 @@ class BroadcastActivity : ComponentActivity() {
     }
 
     private fun sampleRateLabel(mode: String, uri: Uri?): String =
-        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) "только аудио из медиафайла" else "44,1 кГц"
+        if ((mode == "TV" || mode == "TV_CAMERA") && uri != null) "медиа-аудио • микрофон отключён" else "44,1 кГц"
 
     private fun modeLabel(mode: String) = when (mode) {
         "GAME" -> "Game Mode"
