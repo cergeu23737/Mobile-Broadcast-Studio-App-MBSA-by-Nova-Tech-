@@ -30,7 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private data class RtmpProfile(val name: String, val url: String, val key: String)\n\nprivate enum class StudioMode(
+private data class RtmpProfile(val name: String, val url: String, val key: String)
+
+private enum class StudioMode(
     val title: String,
     val description: String,
     val icon: ImageVector,
