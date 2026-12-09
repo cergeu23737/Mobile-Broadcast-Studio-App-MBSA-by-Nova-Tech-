@@ -106,9 +106,18 @@ class CompositeVideoSource(
                     val bottom = (height - scaledHeight) / 2 - (primaryOffsetY.coerceIn(-0.75f, 0.75f) * height).toInt()
                     GLES20.glViewport(left, bottom, scaledWidth, scaledHeight)
                     drawTexture(primaryTexId, primaryTexture)
-                    // Additional media sources are full-frame overlays, rendered in list order.
+                    // Secondary media sources appear as compact 16:9 tiles across the upper area.
+                    // The first selected source remains the full-frame background.
                     extraTextures.forEachIndexed { index, texture ->
-                        GLES20.glViewport(0, 0, width, height)
+                        val tileWidth = (width * 0.24f).toInt().coerceAtLeast(1)
+                        val tileHeight = (tileWidth * 9f / 16f).toInt().coerceAtLeast(1)
+                        val column = index % 3
+                        val row = index / 3
+                        val gap = (width * 0.025f).toInt()
+                        val tileLeft = (gap + column * (tileWidth + gap)).coerceIn(0, width - tileWidth)
+                        val tileTop = gap + row * (tileHeight + gap)
+                        val tileBottom = (height - tileTop - tileHeight).coerceIn(0, height - tileHeight)
+                        GLES20.glViewport(tileLeft, tileBottom, tileWidth, tileHeight)
                         drawTexture(extraTextureIds[index], texture)
                     }
                     // Camera PiP: lower-right corner, with a small margin.
