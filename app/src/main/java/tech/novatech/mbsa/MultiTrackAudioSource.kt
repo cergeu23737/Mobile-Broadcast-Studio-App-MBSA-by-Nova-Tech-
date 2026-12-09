@@ -24,6 +24,7 @@ class MultiTrackAudioSource(
     private val latestFrames = arrayOfNulls<PcmFrame>(sources.size)
     private val lock = Any()
     @Volatile private var running = false
+    @Volatile private var muted = false
 
     override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean): Boolean {
         return sources.all { it.init(sampleRate, isStereo, echoCanceler, noiseSuppressor) }
@@ -52,6 +53,10 @@ class MultiTrackAudioSource(
 
     private fun emitMixed(master: ByteArray, timestampUs: Long, snapshot: List<PcmFrame?>) {
         val output = ByteArray(master.size)
+        if (muted) {
+            getMicrophoneData?.inputPCMData(Frame(output, 0, output.size, timestampUs))
+            return
+        }
         val sampleCount = master.size / 2
         for (sample in 0 until sampleCount) {
             val byteIndex = sample * 2
@@ -81,6 +86,10 @@ class MultiTrackAudioSource(
     }
 
     override fun isRunning(): Boolean = running
+
+    fun mute() { muted = true }
+    fun unMute() { muted = false }
+    fun isMuted(): Boolean = muted
 
     override fun release() {
         sources.forEach { runCatching { it.release() } }
