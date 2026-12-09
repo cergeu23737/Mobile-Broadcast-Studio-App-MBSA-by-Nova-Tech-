@@ -59,6 +59,11 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_MEDIA_Y = "media_y"
         const val EXTRA_CAPTION_X = "caption_x"
         const val EXTRA_CAPTION_Y = "caption_y"
+        const val EXTRA_OUTPUT_WIDTH = "output_width"
+        const val EXTRA_OUTPUT_HEIGHT = "output_height"
+        const val EXTRA_VIDEO_BITRATE = "video_bitrate"
+        const val EXTRA_OUTPUT_FPS = "output_fps"
+        const val EXTRA_AUDIO_BITRATE = "audio_bitrate"
     }
 
     private var stream: GenericStream? = null
@@ -77,6 +82,11 @@ class BroadcastActivity : ComponentActivity() {
         val mediaY = intent.getFloatExtra(EXTRA_MEDIA_Y, 0f)
         val captionX = intent.getFloatExtra(EXTRA_CAPTION_X, 0.05f)
         val captionY = intent.getFloatExtra(EXTRA_CAPTION_Y, 0.84f)
+        val outputWidth = intent.getIntExtra(EXTRA_OUTPUT_WIDTH, 1280)
+        val outputHeight = intent.getIntExtra(EXTRA_OUTPUT_HEIGHT, 720)
+        val videoBitrate = intent.getIntExtra(EXTRA_VIDEO_BITRATE, 2_500_000)
+        val outputFps = intent.getIntExtra(EXTRA_OUTPUT_FPS, 30)
+        val audioBitrate = intent.getIntExtra(EXTRA_AUDIO_BITRATE, 128_000)
 
         setContent {
             var status by remember { mutableStateOf("готово к запуску") }
@@ -144,10 +154,10 @@ class BroadcastActivity : ComponentActivity() {
                     val stereo = audioSourceAndConfig.third
                     val liveStream = GenericStream(this, checker, videoSource, audioSource)
                     stream = liveStream
-                    if (!liveStream.prepareVideo(1280, 720, 2_500_000, 30, 2, 0)) {
+                    if (!liveStream.prepareVideo(outputWidth, outputHeight, videoBitrate, outputFps, 2, 0)) {
                         error("устройство не поддерживает выбранный формат видео")
                     }
-                    if (!liveStream.prepareAudio(sampleRate, stereo, 128_000, false, false)) {
+                    if (!liveStream.prepareAudio(sampleRate, stereo, audioBitrate, false, false)) {
                         error("не удалось подготовить источник звука")
                     }
                     liveStream.startStream(endpoint)
@@ -241,7 +251,7 @@ class BroadcastActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text("кодек: H.264 • 1280×720 • 30 FPS")
+                        Text("кодек: H.264 • ${outputWidth}×${outputHeight} • ${outputFps} FPS")
                         Text("звук: AAC • ${sampleRateLabel(mode, mediaUris.firstOrNull())}")
                         if (mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA") {
                             Button(onClick = { switchCamera() }, modifier = Modifier.fillMaxWidth()) {
