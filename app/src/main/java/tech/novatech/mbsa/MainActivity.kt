@@ -61,6 +61,7 @@ private fun MBSAApp() {
     var modeConfirmed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
+    var activeMediaIndex by remember { mutableIntStateOf(0) }
     var sceneText by remember { mutableStateOf("") }
     var mediaScale by remember { mutableFloatStateOf(1f) }
     var mediaX by remember { mutableFloatStateOf(0f) }
@@ -201,21 +202,32 @@ private fun MBSAApp() {
                             Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
                             selectedMedia.forEachIndexed { index, mediaUri ->
                                 Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))
+                                    modifier = Modifier.fillMaxWidth().clickable { activeMediaIndex = index },
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (activeMediaIndex == index) Color(0xFF292641) else Color(0xFF20232D)
+                                    ),
+                                    border = if (activeMediaIndex == index) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B8CFF)) else null
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "Слой ${index + 1} • ${mediaUri.substringAfterLast('/').takeLast(24)}",
+                                            (if (activeMediaIndex == index) "▶ " else "") + "Источник ${index + 1} • ${mediaUri.substringAfterLast('/').takeLast(24)}",
                                             modifier = Modifier.weight(1f),
                                             color = Color.White,
                                             fontSize = 12.sp,
                                             maxLines = 1
                                         )
-                                        IconButton(onClick = { selectedMedia = selectedMedia.filterIndexed { i, _ -> i != index } }) {
+                                        IconButton(onClick = {
+                                            selectedMedia = selectedMedia.filterIndexed { i, _ -> i != index }
+                                            activeMediaIndex = when {
+                                                selectedMedia.isEmpty() -> 0
+                                                activeMediaIndex > index -> activeMediaIndex - 1
+                                                activeMediaIndex >= selectedMedia.size -> selectedMedia.lastIndex
+                                                else -> activeMediaIndex
+                                            }
+                                        }) {
                                             Icon(Icons.Default.Delete, contentDescription = "Удалить слой", tint = Color(0xFFFF8585))
                                         }
                                         IconButton(
@@ -225,6 +237,11 @@ private fun MBSAApp() {
                                                 val item = reordered.removeAt(index)
                                                 reordered.add(index - 1, item)
                                                 selectedMedia = reordered
+                                                activeMediaIndex = when (activeMediaIndex) {
+                                                    index -> index - 1
+                                                    index - 1 -> index
+                                                    else -> activeMediaIndex
+                                                }
                                             }
                                         ) {
                                             Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Переместить выше")
@@ -236,6 +253,11 @@ private fun MBSAApp() {
                                                 val item = reordered.removeAt(index)
                                                 reordered.add(index + 1, item)
                                                 selectedMedia = reordered
+                                                activeMediaIndex = when (activeMediaIndex) {
+                                                    index -> index + 1
+                                                    index + 1 -> index
+                                                    else -> activeMediaIndex
+                                                }
                                             }
                                         ) {
                                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Переместить ниже")
@@ -245,7 +267,7 @@ private fun MBSAApp() {
                             }
                             SceneEditorPreview(
                                 mediaCount = selectedMedia.size,
-                                mediaUris = selectedMedia,
+                                mediaUris = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size)),
                                 caption = sceneText,
                                 mediaScale = mediaScale,
                                 mediaX = mediaX,
@@ -396,7 +418,7 @@ private fun MBSAApp() {
                                         Intent(context, BroadcastActivity::class.java)
                                             .putExtra(BroadcastActivity.EXTRA_MODE, mode.name)
                                             .putExtra(BroadcastActivity.EXTRA_ENDPOINT, endpoint)
-                                            .putStringArrayListExtra(BroadcastActivity.EXTRA_MEDIA, ArrayList(selectedMedia))
+                                            .putStringArrayListExtra(BroadcastActivity.EXTRA_MEDIA, ArrayList(selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size))))
                                             .putExtra(BroadcastActivity.EXTRA_SCENE_TEXT, sceneText)
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_SCALE, mediaScale)
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_X, mediaX)
