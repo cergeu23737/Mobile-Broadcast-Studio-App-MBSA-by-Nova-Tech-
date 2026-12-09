@@ -195,6 +195,17 @@ private fun MBSAApp() {
                                 Text("Добавить видео или изображения")
                             }
                             Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
+                            SceneEditorPreview(
+                                mediaCount = selectedMedia.size,
+                                caption = sceneText,
+                                mediaScale = mediaScale,
+                                mediaX = mediaX,
+                                mediaY = mediaY,
+                                captionX = captionX,
+                                captionY = captionY,
+                                onMediaMove = { x, y -> mediaX = x; mediaY = y },
+                                onCaptionMove = { x, y -> captionX = x; captionY = y }
+                            )
                             OutlinedTextField(
                                 value = sceneText,
                                 onValueChange = { sceneText = it },
