@@ -54,6 +54,11 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_ENDPOINT = "endpoint"
         const val EXTRA_MEDIA = "media"
         const val EXTRA_SCENE_TEXT = "scene_text"
+        const val EXTRA_MEDIA_SCALE = "media_scale"
+        const val EXTRA_MEDIA_X = "media_x"
+        const val EXTRA_MEDIA_Y = "media_y"
+        const val EXTRA_CAPTION_X = "caption_x"
+        const val EXTRA_CAPTION_Y = "caption_y"
     }
 
     private var stream: GenericStream? = null
@@ -67,6 +72,11 @@ class BroadcastActivity : ComponentActivity() {
         val endpoint = intent.getStringExtra(EXTRA_ENDPOINT).orEmpty()
         val mediaUris = intent.getStringArrayListExtra(EXTRA_MEDIA).orEmpty().mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
         val sceneText = intent.getStringExtra(EXTRA_SCENE_TEXT).orEmpty()
+        val mediaScale = intent.getFloatExtra(EXTRA_MEDIA_SCALE, 1f)
+        val mediaX = intent.getFloatExtra(EXTRA_MEDIA_X, 0f)
+        val mediaY = intent.getFloatExtra(EXTRA_MEDIA_Y, 0f)
+        val captionX = intent.getFloatExtra(EXTRA_CAPTION_X, 0.05f)
+        val captionY = intent.getFloatExtra(EXTRA_CAPTION_Y, 0.84f)
 
         setContent {
             var status by remember { mutableStateOf("готово к запуску") }
@@ -107,13 +117,22 @@ class BroadcastActivity : ComponentActivity() {
                         "CAMERA" -> Camera2Source(this)
                         "TV" -> {
                             val media = createMediaSource(mediaUris.firstOrNull())
-                            val caption = createCaptionSource(sceneText)
-                            if (caption != null) CompositeVideoSource(media, caption = caption) else media
+                            val caption = createCaptionSource(sceneText, captionX, captionY)
+                            CompositeVideoSource(
+                                media,
+                                caption = caption,
+                                primaryScale = mediaScale,
+                                primaryOffsetX = mediaX,
+                                primaryOffsetY = mediaY
+                            )
                         }
                         "TV_CAMERA" -> CompositeVideoSource(
                             createMediaSource(mediaUris.firstOrNull()),
                             Camera2Source(this),
-                            createCaptionSource(sceneText)
+                            createCaptionSource(sceneText, captionX, captionY),
+                            primaryScale = mediaScale,
+                            primaryOffsetX = mediaX,
+                            primaryOffsetY = mediaY
                         )
                         else -> error("неизвестный режим: $mode")
                     }
@@ -254,7 +273,7 @@ class BroadcastActivity : ComponentActivity() {
         }
     }
 
-    private fun createCaptionSource(text: String): VideoSource? {
+    private fun createCaptionSource(text: String, x: Float, y: Float): VideoSource? {
         if (text.isBlank()) return null
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -267,8 +286,10 @@ class BroadcastActivity : ComponentActivity() {
         }
         val label = text.take(90)
         val panelWidth = (textPaint.measureText(label) + 64f).coerceAtMost(1180f)
-        canvas.drawRoundRect(32f, 610f, 32f + panelWidth, 682f, 18f, 18f, panel)
-        canvas.drawText(label, 64f, 657f, textPaint)
+        val left = (x.coerceIn(0f, 0.95f) * 1280f).coerceIn(0f, 1280f - panelWidth - 8f)
+        val top = (y.coerceIn(0f, 0.9f) * 720f).coerceIn(0f, 648f)
+        canvas.drawRoundRect(left, top, left + panelWidth, top + 72f, 18f, 18f, panel)
+        canvas.drawText(label, left + 32f, top + 47f, textPaint)
         return BitmapSource(bitmap)
     }
 
