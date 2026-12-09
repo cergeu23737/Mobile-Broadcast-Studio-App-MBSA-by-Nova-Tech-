@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private enum class StudioMode(
+private data class RtmpProfile(val name: String, val url: String, val key: String)\n\nprivate enum class StudioMode(
     val title: String,
     val description: String,
     val icon: ImageVector,
@@ -158,6 +161,69 @@ private fun MBSAApp() {
                             Text("Открыть студию")
                         }
                     } ?: Text("выбери один из пяти режимов, чтобы увидеть его источники и настройки.", color = Color.Gray)
+                }
+                item {
+                    HorizontalDivider(color = Color.DarkGray)
+                    Text("ТРАНСЛЯЦИЯ • RTMP / RTMPS", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                    Text("Профили сервера", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = profileName, onValueChange = { profileName = it },
+                        label = { Text("Название профиля") }, modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = rtmpUrl, onValueChange = { rtmpUrl = it.trim() },
+                        label = { Text("Server URL (rtmp:// или rtmps://)") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = streamKey, onValueChange = { streamKey = it },
+                        label = { Text("Stream Key") }, modifier = Modifier.fillMaxWidth(),
+                        singleLine = true, visualTransformation = PasswordVisualTransformation()
+                    )
+                    Button(
+                        onClick = {
+                            val valid = rtmpUrl.startsWith("rtmp://") || rtmpUrl.startsWith("rtmps://")
+                            if (profileName.isBlank() || !valid || streamKey.isBlank()) {
+                                rtmpMessage = "проверь название, URL и ключ. поддерживаются rtmp:// и rtmps://"
+                            } else {
+                                val item = RtmpProfile(profileName.trim(), rtmpUrl.trim(), streamKey.trim())
+                                val updated = profiles.filterNot { it.name == item.name } + item
+                                persistProfiles(updated)
+                                selectedProfile = item.name
+                                rtmpMessage = "профиль «${item.name}» сохранён на устройстве"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Icon(Icons.Default.Save, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Сохранить профиль") }
+                    profiles.forEach { profile ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                selectedProfile = profile.name
+                                profileName = profile.name
+                                rtmpUrl = profile.url
+                                streamKey = profile.key
+                                rtmpMessage = "выбран профиль «${profile.name}»"
+                            },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedProfile == profile.name) Color(0xFF292641) else Color(0xFF191C24)
+                            )
+                        ) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(profile.name, fontWeight = FontWeight.Bold)
+                                    Text(profile.url, color = Color.LightGray, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = {
+                                    persistProfiles(profiles.filterNot { it.name == profile.name })
+                                    if (selectedProfile == profile.name) selectedProfile = null
+                                    rtmpMessage = "профиль удалён"
+                                }) { Icon(Icons.Default.Delete, contentDescription = "Удалить профиль") }
+                            }
+                        }
+                    }
+                    Text(rtmpMessage, color = MaterialTheme.colorScheme.secondary)
+                    Text("RTMP-профили сохраняются локально. Ключ скрыт на экране, но пока не зашифрован. Реальное подключение к серверу и отправка видеопотока будут подключены вместе с RTMP-движком.", color = Color.Gray, fontSize = 12.sp)
                 }
                 item {
                     Text(status, color = MaterialTheme.colorScheme.secondary)
