@@ -62,6 +62,11 @@ private fun MBSAApp() {
     var status by remember { mutableStateOf("Студия готова") }
     var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     var sceneText by remember { mutableStateOf("") }
+    var mediaScale by remember { mutableFloatStateOf(1f) }
+    var mediaX by remember { mutableFloatStateOf(0f) }
+    var mediaY by remember { mutableFloatStateOf(0f) }
+    var captionX by remember { mutableFloatStateOf(0.05f) }
+    var captionY by remember { mutableFloatStateOf(0.84f) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mbsa_rtmp_profiles", Context.MODE_PRIVATE) }
     var profileName by remember { mutableStateOf("") }
@@ -193,6 +198,18 @@ private fun MBSAApp() {
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true
                             )
+                            Text("РАСПОЛОЖЕНИЕ МЕДИА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            Text("масштаб: ${"%.2f".format(mediaScale)}×")
+                            Slider(value = mediaScale, onValueChange = { mediaScale = it }, valueRange = 1f..2.5f)
+                            Text("сдвиг по горизонтали")
+                            Slider(value = mediaX, onValueChange = { mediaX = it }, valueRange = -0.5f..0.5f)
+                            Text("сдвиг по вертикали")
+                            Slider(value = mediaY, onValueChange = { mediaY = it }, valueRange = -0.5f..0.5f)
+                            Text("РАСПОЛОЖЕНИЕ ТЕКСТА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            Text("по горизонтали")
+                            Slider(value = captionX, onValueChange = { captionX = it }, valueRange = 0f..0.9f)
+                            Text("по вертикали")
+                            Slider(value = captionY, onValueChange = { captionY = it }, valueRange = 0f..0.9f)
                         }
                         when (mode) {
                             StudioMode.GAME, StudioMode.GAME_CAMERA -> {
@@ -296,6 +313,11 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_ENDPOINT, endpoint)
                                             .putStringArrayListExtra(BroadcastActivity.EXTRA_MEDIA, ArrayList(selectedMedia))
                                             .putExtra(BroadcastActivity.EXTRA_SCENE_TEXT, sceneText)
+                                            .putExtra(BroadcastActivity.EXTRA_MEDIA_SCALE, mediaScale)
+                                            .putExtra(BroadcastActivity.EXTRA_MEDIA_X, mediaX)
+                                            .putExtra(BroadcastActivity.EXTRA_MEDIA_Y, mediaY)
+                                            .putExtra(BroadcastActivity.EXTRA_CAPTION_X, captionX)
+                                            .putExtra(BroadcastActivity.EXTRA_CAPTION_Y, captionY)
                                     )
                                 }
                             },
