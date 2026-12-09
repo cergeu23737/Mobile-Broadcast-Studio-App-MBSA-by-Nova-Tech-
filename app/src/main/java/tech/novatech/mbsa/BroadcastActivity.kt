@@ -404,6 +404,7 @@ class BroadcastActivity : ComponentActivity() {
             is MicrophoneSource -> if (muted) source.unMute() else source.mute()
             is MixAudioSource -> if (muted) source.unMute() else source.mute()
             is AudioFileSource -> if (muted) source.unMute() else source.mute()
+            is MultiTrackAudioSource -> if (muted) source.unMute() else source.mute()
         }
     }
 
@@ -411,6 +412,7 @@ class BroadcastActivity : ComponentActivity() {
         is MicrophoneSource -> source.isMuted()
         is MixAudioSource -> source.isMuted()
         is AudioFileSource -> source.isMuted()
+        is MultiTrackAudioSource -> source.isMuted()
         else -> false
     }
 
