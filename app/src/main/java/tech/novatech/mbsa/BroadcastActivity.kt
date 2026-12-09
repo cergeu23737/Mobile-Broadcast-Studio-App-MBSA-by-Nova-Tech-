@@ -104,10 +104,15 @@ class BroadcastActivity : ComponentActivity() {
                             CompositeVideoSource(ScreenSource(this, projection!!), Camera2Source(this))
                         }
                         "CAMERA" -> Camera2Source(this)
-                        "TV" -> createMediaSource(mediaUris.firstOrNull(), sceneText)
+                        "TV" -> {
+                            val media = createMediaSource(mediaUris.firstOrNull())
+                            val caption = createCaptionSource(sceneText)
+                            if (caption != null) CompositeVideoSource(media, caption = caption) else media
+                        }
                         "TV_CAMERA" -> CompositeVideoSource(
-                            createMediaSource(mediaUris.firstOrNull(), sceneText),
-                            Camera2Source(this)
+                            createMediaSource(mediaUris.firstOrNull()),
+                            Camera2Source(this),
+                            createCaptionSource(sceneText)
                         )
                         else -> error("неизвестный режим: $mode")
                     }
@@ -222,7 +227,7 @@ class BroadcastActivity : ComponentActivity() {
         }
     }
 
-    private fun createMediaSource(uri: Uri?, sceneText: String): VideoSource {
+    private fun createMediaSource(uri: Uri?): VideoSource {
         requireNotNull(uri) { "в TV Mode не выбран медиафайл" }
         val mime = contentResolver.getType(uri).orEmpty()
         return if (mime.startsWith("video/")) {
@@ -232,22 +237,26 @@ class BroadcastActivity : ComponentActivity() {
                 requireNotNull(input) { "не удалось открыть изображение" }
                 BitmapFactory.decodeStream(input)
             } ?: error("не удалось декодировать изображение")
-            if (sceneText.isNotBlank()) drawCaption(bitmap, sceneText) else bitmap.let { it }
             BitmapSource(bitmap)
         }
     }
 
-    private fun drawCaption(bitmap: Bitmap, text: String) {
+    private fun createCaptionSource(text: String): VideoSource? {
+        if (text.isBlank()) return null
+        val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(175, 8, 10, 16) }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
-            textSize = (bitmap.width * 0.045f).coerceIn(28f, 64f)
+            textSize = 38f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setShadowLayer(5f, 2f, 2f, android.graphics.Color.BLACK)
+            setShadowLayer(3f, 1f, 1f, android.graphics.Color.BLACK)
         }
-        val x = bitmap.width * 0.05f
-        val y = bitmap.height * 0.9f
-        canvas.drawText(text.take(90), x, y, paint)
+        val label = text.take(90)
+        val panelWidth = (textPaint.measureText(label) + 64f).coerceAtMost(1180f)
+        canvas.drawRoundRect(32f, 610f, 32f + panelWidth, 682f, 18f, 18f, panel)
+        canvas.drawText(label, 64f, 657f, textPaint)
+        return BitmapSource(bitmap)
     }
 
     private fun createAudioSource(mode: String, uri: Uri?): Triple<AudioSource, Int, Boolean> {
