@@ -3,6 +3,9 @@ package tech.novatech.mbsa
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -32,6 +35,7 @@ fun SceneEditorPreview(
     captionX: Float,
     captionY: Float,
     onMediaMove: (Float, Float) -> Unit,
+    onMediaScale: (Float) -> Unit,
     onCaptionMove: (Float, Float) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -50,14 +54,16 @@ fun SceneEditorPreview(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .offset { IntOffset(mediaOffsetX, mediaOffsetY) }
-                    .pointerInput(canvasWidth, canvasHeight, mediaX, mediaY) {
+                    .pointerInput(canvasWidth, canvasHeight, mediaX, mediaY, mediaScale) {
                         var currentX = mediaX
                         var currentY = mediaY
-                        detectDragGestures { change, drag ->
-                            change.consume()
-                            currentX = (currentX + drag.x / canvasWidth).coerceIn(-0.5f, 0.5f)
-                            currentY = (currentY - drag.y / canvasHeight).coerceIn(-0.5f, 0.5f)
+                        var currentScale = mediaScale
+                        detectTransformGestures { centroid, pan, zoom, rotation ->
+                            currentX = (currentX + pan.x / canvasWidth).coerceIn(-0.5f, 0.5f)
+                            currentY = (currentY - pan.y / canvasHeight).coerceIn(-0.5f, 0.5f)
+                            currentScale = (currentScale * zoom).coerceIn(1f, 2.5f)
                             onMediaMove(currentX, currentY)
+                            onMediaScale(currentScale)
                         }
                     }
                     .border(1.dp, Color(0xFF9B8CFF))
@@ -67,7 +73,7 @@ fun SceneEditorPreview(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (mediaCount > 0) "МЕДИА • $mediaCount" else "МЕДИАФАЙЛ НЕ ВЫБРАН",
                         color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("перетащи слой пальцем", color = Color.LightGray, fontSize = 10.sp)
+                    Text("перемещение: один палец • масштаб: два пальца", color = Color.LightGray, fontSize = 10.sp)
                     Text("масштаб: %.2f×".format(mediaScale), color = Color(0xFFB5A9FF), fontSize = 10.sp)
                 }
             }
