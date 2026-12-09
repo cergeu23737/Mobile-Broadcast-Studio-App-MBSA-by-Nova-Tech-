@@ -39,6 +39,7 @@ import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.sources.audio.AudioFileSource
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.BitmapSource
 import com.pedro.encoder.input.sources.video.Camera2Source
@@ -159,7 +160,7 @@ class BroadcastActivity : ComponentActivity() {
                 val cameraGranted = !cameraNeeded ||
                     grants[Manifest.permission.CAMERA] == true ||
                     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA"
                 val micGranted = !micNeeded ||
                     grants[Manifest.permission.RECORD_AUDIO] == true ||
                     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -290,7 +291,8 @@ class BroadcastActivity : ComponentActivity() {
             } finally {
                 extractor.release()
             }
-            error("в выбранном медиафайле нет аудиодорожки. микрофон в TV-режиме отключён.")
+            // A still image or a silent video stays silent; never substitute the microphone.
+            return Triple(NoAudioSource(), 44_100, true)
         }
         if ((mode == "GAME" || mode == "GAME_CAMERA") && android.os.Build.VERSION.SDK_INT >= 29 && projection != null) {
             return Triple(MixAudioSource(projection!!), 44_100, true)
