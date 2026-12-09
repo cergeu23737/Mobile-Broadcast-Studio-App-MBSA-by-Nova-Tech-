@@ -246,7 +246,7 @@ private fun MBSAApp() {
                         }
                     }
                     Text(rtmpMessage, color = MaterialTheme.colorScheme.secondary)
-                    if (selectedProfile != null && selectedMode in listOf(StudioMode.GAME, StudioMode.CAMERA)) {
+                    if (selectedProfile != null && (selectedMode == StudioMode.GAME || selectedMode == StudioMode.CAMERA)) {
                         Button(
                             onClick = {
                                 val chosen = profiles.firstOrNull { it.name == selectedProfile }
