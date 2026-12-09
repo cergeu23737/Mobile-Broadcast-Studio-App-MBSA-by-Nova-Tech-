@@ -204,7 +204,12 @@ class BroadcastActivity : ComponentActivity() {
                                             if (micNeeded) add(Manifest.permission.RECORD_AUDIO)
                                         }.toTypedArray()
                                         if (permissions.isEmpty()) {
-                                            startAfterPermissions()
+                                            if (mode == "GAME" || mode == "GAME_CAMERA") {
+                                                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                                projectionLauncher.launch(manager.createScreenCaptureIntent())
+                                            } else {
+                                                startAfterPermissions()
+                                            }
                                             return@Button
                                         }
                                         permissionLauncher.launch(permissions)
