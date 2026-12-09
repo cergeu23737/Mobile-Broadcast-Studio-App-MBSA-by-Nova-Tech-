@@ -50,13 +50,14 @@ fun SceneEditorPreview(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .offset { IntOffset(mediaOffsetX, mediaOffsetY) }
-                    .pointerInput(canvasWidth, canvasHeight) {
+                    .pointerInput(canvasWidth, canvasHeight, mediaX, mediaY) {
+                        var currentX = mediaX
+                        var currentY = mediaY
                         detectDragGestures { change, drag ->
                             change.consume()
-                            onMediaMove(
-                                (mediaX + drag.x / canvasWidth).coerceIn(-0.5f, 0.5f),
-                                (mediaY - drag.y / canvasHeight).coerceIn(-0.5f, 0.5f)
-                            )
+                            currentX = (currentX + drag.x / canvasWidth).coerceIn(-0.5f, 0.5f)
+                            currentY = (currentY - drag.y / canvasHeight).coerceIn(-0.5f, 0.5f)
+                            onMediaMove(currentX, currentY)
                         }
                     }
                     .border(1.dp, Color(0xFF9B8CFF))
@@ -81,13 +82,14 @@ fun SceneEditorPreview(
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0xDD080A10))
                         .border(1.dp, Color(0xFF73D7C2), RoundedCornerShape(6.dp))
-                        .pointerInput(canvasWidth, canvasHeight) {
+                        .pointerInput(canvasWidth, canvasHeight, captionX, captionY) {
+                            var currentX = captionX
+                            var currentY = captionY
                             detectDragGestures { change, drag ->
                                 change.consume()
-                                onCaptionMove(
-                                    (captionX + drag.x / canvasWidth).coerceIn(0f, 0.92f),
-                                    (captionY + drag.y / canvasHeight).coerceIn(0f, 0.88f)
-                                )
+                                currentX = (currentX + drag.x / canvasWidth).coerceIn(0f, 0.92f)
+                                currentY = (currentY + drag.y / canvasHeight).coerceIn(0f, 0.88f)
+                                onCaptionMove(currentX, currentY)
                             }
                         }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
