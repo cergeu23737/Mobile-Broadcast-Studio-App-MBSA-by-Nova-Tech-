@@ -242,6 +242,7 @@ private fun MBSAApp() {
                             }
                             SceneEditorPreview(
                                 mediaCount = selectedMedia.size,
+                                mediaUris = selectedMedia,
                                 caption = sceneText,
                                 mediaScale = mediaScale,
                                 mediaX = mediaX,
