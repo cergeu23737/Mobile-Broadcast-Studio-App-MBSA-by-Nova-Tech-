@@ -53,7 +53,15 @@ class MainActivity : ComponentActivity() {
 private fun MBSAApp() {
     var selectedMode by remember { mutableStateOf<StudioMode?>(null) }
     var status by remember { mutableStateOf("Студия готова") }
+    var selectedMedia by remember { mutableStateOf<List<String>>(emptyList()) }
     val context = LocalContext.current
+
+    val mediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        selectedMedia = (selectedMedia + uris.map { it.toString() }).distinct()
+        status = "Добавлено медиафайлов: ${selectedMedia.size}"
+    }
 
     val screenCaptureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -98,6 +106,19 @@ private fun MBSAApp() {
                         SourceLine("Захват экрана", mode.needsScreen)
                         SourceLine("Камера", mode.needsCamera)
                         SourceLine("Медиафайлы и текст", mode.needsMedia || mode == StudioMode.TV)
+                        if (mode.needsMedia) {
+                            Text("Медиабиблиотека", fontWeight = FontWeight.SemiBold)
+                            Text("Добавляй видео и изображения для телевизионных сцен.")
+                            OutlinedButton(
+                                onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Добавить видео или изображения")
+                            }
+                            Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
+                        }
                         when (mode) {
                             StudioMode.GAME, StudioMode.GAME_CAMERA -> {
                                 Text("Формат игрового холста", fontWeight = FontWeight.SemiBold)
