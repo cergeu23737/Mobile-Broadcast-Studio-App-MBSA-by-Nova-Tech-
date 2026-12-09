@@ -33,6 +33,25 @@ import androidx.compose.ui.unit.sp
 
 private data class RtmpProfile(val name: String, val url: String, val key: String)
 
+private fun buildPublishUrl(serverUrl: String, streamKey: String): String {
+    val base = serverUrl.trim()
+    val key = streamKey.trim()
+    if (key.isEmpty()) return base
+
+    // Keep query parameters at the end of the publish URL.
+    val queryIndex = base.indexOf('?')
+    val path = if (queryIndex >= 0) base.substring(0, queryIndex) else base
+    val query = if (queryIndex >= 0) base.substring(queryIndex) else ""
+    val normalizedPath = path.trimEnd('/')
+    val normalizedKey = key.trimStart('/')
+
+    // Avoid appending a key that is already present in a full publish URL.
+    if (normalizedPath == normalizedKey || normalizedPath.endsWith("/$normalizedKey")) {
+        return normalizedPath + query
+    }
+    return "$normalizedPath/$normalizedKey$query"
+}
+
 data class LayerTransform(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f)
 data class CaptionLayer(val text: String = "", val x: Float = 0.05f, val y: Float = 0.84f)
 
@@ -467,14 +486,20 @@ private fun MBSAApp() {
                     )
                     OutlinedTextField(
                         value = streamKey, onValueChange = { streamKey = it },
-                        label = { Text("Stream Key") }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Stream Key (необязательно, если URL полный)") },
+                        modifier = Modifier.fillMaxWidth(),
                         singleLine = true, visualTransformation = PasswordVisualTransformation()
+                    )
+                    Text(
+                        "можно указать базовый адрес и ключ отдельно или вставить полный publish URL, оставив ключ пустым.",
+                        color = Color.Gray, fontSize = 12.sp
                     )
                     Button(
                         onClick = {
-                            val valid = rtmpUrl.startsWith("rtmp://") || rtmpUrl.startsWith("rtmps://")
-                            if (profileName.isBlank() || !valid || streamKey.isBlank()) {
-                                rtmpMessage = "проверь название, URL и ключ. поддерживаются rtmp:// и rtmps://"
+                            val valid = rtmpUrl.trim().startsWith("rtmp://", ignoreCase = true) ||
+                                rtmpUrl.trim().startsWith("rtmps://", ignoreCase = true)
+                            if (profileName.isBlank() || !valid) {
+                                rtmpMessage = "укажи название и корректный адрес rtmp:// или rtmps://"
                             } else {
                                 val item = RtmpProfile(profileName.trim(), rtmpUrl.trim(), streamKey.trim())
                                 val updated = profiles.filterNot { it.name == item.name } + item
@@ -518,7 +543,7 @@ private fun MBSAApp() {
                                 val chosen = profiles.firstOrNull { it.name == selectedProfile }
                                 val mode = selectedMode
                                 if (chosen != null && mode != null) {
-                                    val endpoint = chosen.url.trimEnd('/') + "/" + chosen.key.trimStart('/')
+                                    val endpoint = buildPublishUrl(chosen.url, chosen.key)
                                     context.startActivity(
                                         Intent(context, BroadcastActivity::class.java)
                                             .putExtra(BroadcastActivity.EXTRA_MODE, mode.name)
