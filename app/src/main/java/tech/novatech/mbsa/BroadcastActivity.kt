@@ -199,7 +199,7 @@ class BroadcastActivity : ComponentActivity() {
                                     } else {
                                         starting = true
                                         val cameraNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
-                                        val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                                        val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA"
                                         val permissions = buildList {
                                             if (cameraNeeded) add(Manifest.permission.CAMERA)
                                             if (micNeeded) add(Manifest.permission.RECORD_AUDIO)
