@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,7 +74,7 @@ fun SceneEditorPreview(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("ПРЕДПРОСМОТР СЦЕНЫ", color = Color(0xFF73D7C2), fontWeight = FontWeight.Bold)
+        Text("ПРЕДПРОСМОТР СЦЕНЫ • КАДР МЕДИА", color = Color(0xFF73D7C2), fontWeight = FontWeight.Bold)
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth()
                 .aspectRatio(16f / 9f)
@@ -154,7 +155,7 @@ fun SceneEditorPreview(
             Text("16:9", modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
                 color = Color.LightGray, fontSize = 9.sp)
         }
-        Text("перетаскивай медиа и подпись прямо на холсте. это редактор расположения слоёв, не видеомонитор.",
+        Text("показывается изображение или первый кадр видео; это ещё не живой видеомонитор.",
             color = Color.Gray, fontSize = 11.sp)
     }
 }
