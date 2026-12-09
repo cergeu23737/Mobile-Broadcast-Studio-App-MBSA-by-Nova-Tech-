@@ -67,6 +67,10 @@ private fun MBSAApp() {
     var mediaY by remember { mutableFloatStateOf(0f) }
     var captionX by remember { mutableFloatStateOf(0.05f) }
     var captionY by remember { mutableFloatStateOf(0.84f) }
+    var outputWidth by remember { mutableIntStateOf(1280) }
+    var videoBitrate by remember { mutableFloatStateOf(2500f) }
+    var outputFps by remember { mutableFloatStateOf(30f) }
+    var audioBitrate by remember { mutableFloatStateOf(128f) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mbsa_rtmp_profiles", Context.MODE_PRIVATE) }
     var profileName by remember { mutableStateOf("") }
@@ -243,6 +247,17 @@ private fun MBSAApp() {
                     HorizontalDivider(color = Color.DarkGray)
                     Text("ТРАНСЛЯЦИЯ • RTMP / RTMPS", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                     Text("Профили сервера", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("НАСТРОЙКИ ВЫХОДА", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = outputWidth == 1280, onClick = { outputWidth = 1280 }, label = { Text("720p") })
+                        FilterChip(selected = outputWidth == 1920, onClick = { outputWidth = 1920 }, label = { Text("1080p") })
+                    }
+                    Text("видеобитрейт: ${videoBitrate.toInt()} кбит/с")
+                    Slider(value = videoBitrate, onValueChange = { videoBitrate = it }, valueRange = 800f..8000f)
+                    Text("частота кадров: ${outputFps.toInt()} FPS")
+                    Slider(value = outputFps, onValueChange = { outputFps = it }, valueRange = 15f..60f, steps = 8)
+                    Text("аудиобитрейт: ${audioBitrate.toInt()} кбит/с")
+                    Slider(value = audioBitrate, onValueChange = { audioBitrate = it }, valueRange = 64f..320f, steps = 7)
                     OutlinedTextField(
                         value = profileName, onValueChange = { profileName = it },
                         label = { Text("Название профиля") }, modifier = Modifier.fillMaxWidth(),
@@ -318,6 +333,11 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_MEDIA_Y, mediaY)
                                             .putExtra(BroadcastActivity.EXTRA_CAPTION_X, captionX)
                                             .putExtra(BroadcastActivity.EXTRA_CAPTION_Y, captionY)
+                                            .putExtra(BroadcastActivity.EXTRA_OUTPUT_WIDTH, outputWidth)
+                                            .putExtra(BroadcastActivity.EXTRA_OUTPUT_HEIGHT, outputWidth * 9 / 16)
+                                            .putExtra(BroadcastActivity.EXTRA_VIDEO_BITRATE, (videoBitrate * 1000).toInt())
+                                            .putExtra(BroadcastActivity.EXTRA_OUTPUT_FPS, outputFps.toInt())
+                                            .putExtra(BroadcastActivity.EXTRA_AUDIO_BITRATE, (audioBitrate * 1000).toInt())
                                     )
                                 }
                             },
