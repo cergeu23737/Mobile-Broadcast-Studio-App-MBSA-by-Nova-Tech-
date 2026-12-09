@@ -246,6 +246,26 @@ private fun MBSAApp() {
                         }
                     }
                     Text(rtmpMessage, color = MaterialTheme.colorScheme.secondary)
+                    if (selectedProfile != null && selectedMode in listOf(StudioMode.GAME, StudioMode.CAMERA)) {
+                        Button(
+                            onClick = {
+                                val chosen = profiles.firstOrNull { it.name == selectedProfile }
+                                if (chosen != null) {
+                                    val endpoint = chosen.url.trimEnd('/') + "/" + chosen.key.trimStart('/')
+                                    context.startActivity(
+                                        Intent(context, BroadcastActivity::class.java)
+                                            .putExtra(BroadcastActivity.EXTRA_MODE, selectedMode!!.name)
+                                            .putExtra(BroadcastActivity.EXTRA_ENDPOINT, endpoint)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Podcasts, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("НАЧАТЬ RTMP-ТРАНСЛЯЦИЮ")
+                        }
+                    }
                     Text("RTMP-профили сохраняются локально. Ключ скрыт на экране, но пока не зашифрован. Реальное подключение к серверу и отправка видеопотока будут подключены вместе с RTMP-движком.", color = Color.Gray, fontSize = 12.sp)
                 }
                 item {
