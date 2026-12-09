@@ -1,5 +1,17 @@
 package tech.novatech.mbsa
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.border
@@ -11,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +39,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SceneEditorPreview(
     mediaCount: Int,
+    mediaUris: List<String>,
     caption: String,
     mediaScale: Float,
     mediaX: Float,
@@ -36,6 +50,28 @@ fun SceneEditorPreview(
     onMediaScale: (Float) -> Unit,
     onCaptionMove: (Float, Float) -> Unit
 ) {
+    val context = LocalContext.current
+    val firstMedia = mediaUris.firstOrNull()
+    val previewBitmap by produceState<Bitmap?>(initialValue = null, firstMedia) {
+        value = withContext(Dispatchers.IO) {
+            firstMedia?.let { raw ->
+                runCatching {
+                    val uri = Uri.parse(raw)
+                    if (context.contentResolver.getType(uri).orEmpty().startsWith("video/")) {
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(context, uri)
+                            retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        } finally {
+                            retriever.release()
+                        }
+                    } else {
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    }
+                }.getOrNull()
+            }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("ПРЕДПРОСМОТР СЦЕНЫ", color = Color(0xFF73D7C2), fontWeight = FontWeight.Bold)
         BoxWithConstraints(
@@ -51,7 +87,12 @@ fun SceneEditorPreview(
             val mediaOffsetY = (-mediaY * canvasHeight).roundToInt()
             Box(
                 modifier = Modifier.fillMaxSize()
-                    .offset { IntOffset(mediaOffsetX, mediaOffsetY) }
+                    .graphicsLayer {
+                        scaleX = mediaScale.coerceIn(1f, 2.5f)
+                        scaleY = mediaScale.coerceIn(1f, 2.5f)
+                        translationX = mediaOffsetX.toFloat()
+                        translationY = mediaOffsetY.toFloat()
+                    }
                     .pointerInput(canvasWidth, canvasHeight, mediaX, mediaY, mediaScale) {
                         var currentX = mediaX
                         var currentY = mediaY
@@ -68,11 +109,20 @@ fun SceneEditorPreview(
                     .background(Color(0xFF171A25).copy(alpha = 0.72f)),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (mediaCount > 0) "МЕДИА • $mediaCount" else "МЕДИАФАЙЛ НЕ ВЫБРАН",
-                        color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("перемещение: один палец • масштаб: два пальца", color = Color.LightGray, fontSize = 10.sp)
-                    Text("масштаб: %.2f×".format(mediaScale), color = Color(0xFFB5A9FF), fontSize = 10.sp)
+                if (previewBitmap != null) {
+                    Image(
+                        bitmap = previewBitmap!!.asImageBitmap(),
+                        contentDescription = "предпросмотр выбранного медиа",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (mediaCount > 0) "МЕДИА • $mediaCount" else "МЕДИАФАЙЛ НЕ ВЫБРАН",
+                            color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("перемещение: один палец • масштаб: два пальца", color = Color.LightGray, fontSize = 10.sp)
+                        Text("масштаб: %.2f×".format(mediaScale), color = Color(0xFFB5A9FF), fontSize = 10.sp)
+                    }
                 }
             }
             if (caption.isNotBlank()) {
