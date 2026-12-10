@@ -103,6 +103,7 @@ private fun MBSAApp() {
     var videoBitrate by remember { mutableFloatStateOf(prefs.getFloat("video_bitrate", 2500f)) }
     var outputFps by remember { mutableFloatStateOf(prefs.getFloat("output_fps", 30f)) }
     var audioBitrate by remember { mutableFloatStateOf(prefs.getFloat("audio_bitrate", 128f)) }
+    var masterVolume by remember { mutableFloatStateOf(prefs.getFloat("master_volume", 1f)) }
     var scenePresetName by remember { mutableStateOf("") }
     var scenePresets by remember {
         mutableStateOf(runCatching {
@@ -119,12 +120,13 @@ private fun MBSAApp() {
         prefs.edit().putString("scene_presets", array.toString()).apply()
         scenePresets = items
     }
-    LaunchedEffect(outputWidth, videoBitrate, outputFps, audioBitrate) {
+    LaunchedEffect(outputWidth, videoBitrate, outputFps, audioBitrate, masterVolume) {
         prefs.edit()
             .putInt("output_width", outputWidth)
             .putFloat("video_bitrate", videoBitrate)
             .putFloat("output_fps", outputFps)
             .putFloat("audio_bitrate", audioBitrate)
+            .putFloat("master_volume", masterVolume)
             .apply()
     }
     var profileName by remember { mutableStateOf("") }
@@ -648,6 +650,11 @@ private fun MBSAApp() {
                     Slider(value = outputFps, onValueChange = { outputFps = it }, valueRange = 15f..60f, steps = 8)
                     Text("аудиобитрейт: ${audioBitrate.toInt()} кбит/с")
                     Slider(value = audioBitrate, onValueChange = { audioBitrate = it }, valueRange = 64f..320f, steps = 7)
+                    if (selectedMode == StudioMode.TV || selectedMode == StudioMode.TV_CAMERA) {
+                        Text("общая громкость микшера: ${(masterVolume * 100).toInt()}%")
+                        Slider(value = masterVolume, onValueChange = { masterVolume = it }, valueRange = 0f..1.5f)
+                        Text("регулятор применяется к суммарному звуку всех медиодорожек.", color = Color.Gray, fontSize = 11.sp)
+                    }
                     OutlinedTextField(
                         value = profileName, onValueChange = { profileName = it },
                         label = { Text("Название профиля") }, modifier = Modifier.fillMaxWidth(),
@@ -754,6 +761,7 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_VIDEO_BITRATE, (videoBitrate * 1000).toInt())
                                             .putExtra(BroadcastActivity.EXTRA_OUTPUT_FPS, outputFps.toInt())
                                             .putExtra(BroadcastActivity.EXTRA_AUDIO_BITRATE, (audioBitrate * 1000).toInt())
+                                            .putExtra(BroadcastActivity.EXTRA_MASTER_VOLUME, masterVolume)
                                     )
                                 }
                             },
