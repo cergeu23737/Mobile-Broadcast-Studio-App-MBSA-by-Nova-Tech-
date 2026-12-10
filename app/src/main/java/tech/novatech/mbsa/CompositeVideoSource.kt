@@ -101,7 +101,7 @@ class CompositeVideoSource(
                     GLES20.glViewport(0, 0, width, height)
                     GLES20.glClearColor(0f, 0f, 0f, 1f)
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-                    val scaledWidth = (width * primaryScale.coerceIn(1f, 2.5f)).toInt()
+                    val scaledWidth = (width * primaryScale.coerceIn(0.5f, 2.5f)).toInt()
                     val scaledHeight = (height * primaryScale.coerceIn(1f, 2.5f)).toInt()
                     val left = (width - scaledWidth) / 2 + (primaryOffsetX.coerceIn(-0.75f, 0.75f) * width).toInt()
                     val bottom = (height - scaledHeight) / 2 - (primaryOffsetY.coerceIn(-0.75f, 0.75f) * height).toInt()
