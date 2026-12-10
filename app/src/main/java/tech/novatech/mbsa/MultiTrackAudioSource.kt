@@ -8,6 +8,7 @@ import com.pedro.encoder.input.sources.audio.AudioFileSource
 import com.pedro.encoder.input.sources.audio.AudioSource
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import java.util.concurrent.atomic.AtomicIntegerArray
 
 /**
  * Mixes compatible audio tracks from TV scene media.
@@ -21,7 +22,7 @@ class MultiTrackAudioSource(
     private data class PcmFrame(val bytes: ByteArray, val timestampUs: Long)
 
     private val sources = tracks.map { (uri, _) -> AudioFileSource(context, uri, true) }
-    private val gains = tracks.map { (_, volume) -> volume.coerceIn(0f, 1.5f) }
+    private val gains = AtomicIntegerArray(tracks.map { (_, volume) -> java.lang.Float.floatToIntBits(volume.coerceIn(0f, 1.5f)) }.toIntArray())
     @Volatile private var masterGain = masterVolume.coerceIn(0f, 1.5f)
     private val latestFrames = arrayOfNulls<PcmFrame>(sources.size)
     private val lock = Any()
@@ -71,7 +72,7 @@ class MultiTrackAudioSource(
                 }
                 if (byteIndex + 1 >= pcm.size) continue
                 val value = ((pcm[byteIndex].toInt() and 0xFF) or (pcm[byteIndex + 1].toInt() shl 8)).toShort().toInt()
-                mixed += value * gains[trackIndex] * masterGain
+                mixed += value * java.lang.Float.intBitsToFloat(gains.get(trackIndex)) * masterGain
             }
             val clipped = mixed.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             output[byteIndex] = (clipped and 0xFF).toByte()
@@ -90,6 +91,9 @@ class MultiTrackAudioSource(
     override fun isRunning(): Boolean = running
 
     fun setMasterGain(value: Float) { masterGain = value.coerceIn(0f, 1.5f) }
+    fun setTrackGain(index: Int, value: Float) {
+        if (index in 0 until gains.length()) gains.set(index, java.lang.Float.floatToIntBits(value.coerceIn(0f, 1.5f)))
+    }
     fun masterGain(): Float = masterGain
 
     fun mute() { muted = true }
