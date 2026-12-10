@@ -16,7 +16,8 @@ MBSA is a native Android broadcast studio built with Kotlin, Jetpack Compose and
 
 - Select the operating mode before entering the studio.
 - Request only the runtime permissions needed by the selected mode. Android's separate screen-capture consent appears when starting a game capture.
-- Add media and a text caption in TV modes.
+- Add media and multiple independently positioned text captions in TV modes.
+- Save and restore local scene presets, including media order, per-layer transforms and volume, captions, camera PiP placement, and output settings.
 - Adjust media scale and horizontal/vertical position.
 - Adjust caption horizontal/vertical position.
 - Configure 720p/1080p output, video bitrate, frame rate and audio bitrate.
@@ -32,9 +33,9 @@ For Telegram Live, enter the server URL and stream key supplied by Telegram in a
 
 ## Current limitations
 
-- The scene editor includes a touch preview: drag the primary media layer with one finger and pinch to scale it; drag the active text layer to reposition it. The preview shows a still image or the first video frame, not a live encoder monitor.
+- The scene editor includes a touch preview: drag the primary media layer with one finger and pinch to scale it; drag the active text layer to reposition it. Scene presets can be saved locally and restored later. The preview shows a still image or the first video frame, not a live encoder monitor.
 - TV mode currently uses the first selected media item; playlist switching is not implemented.
-- Camera picture-in-picture position and size are adjustable with controls; direct touch dragging is not implemented.
+- Camera picture-in-picture position and size are adjustable with controls; direct touch dragging is not implemented. Additional media-layer transforms are passed through in both TV Mode and TV With Camera.
 - Profiles are stored in app preferences; stream keys are not encrypted yet.
 - A successful Android build does not prove a successful live broadcast. RTMP/Telegram streaming still requires testing on a physical device against a real server. No successful Telegram test is claimed yet.
 
