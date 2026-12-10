@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private data class RtmpProfile(val name: String, val url: String, val key: String)
+private data class ScenePreset(val name: String, val payload: String)
 
 private fun buildPublishUrl(serverUrl: String, streamKey: String): String {
     val base = serverUrl.trim()
@@ -102,6 +103,22 @@ private fun MBSAApp() {
     var videoBitrate by remember { mutableFloatStateOf(prefs.getFloat("video_bitrate", 2500f)) }
     var outputFps by remember { mutableFloatStateOf(prefs.getFloat("output_fps", 30f)) }
     var audioBitrate by remember { mutableFloatStateOf(prefs.getFloat("audio_bitrate", 128f)) }
+    var scenePresetName by remember { mutableStateOf("") }
+    var scenePresets by remember {
+        mutableStateOf(runCatching {
+            val array = JSONArray(prefs.getString("scene_presets", "[]"))
+            List(array.length()) { i ->
+                val item = array.getJSONObject(i)
+                ScenePreset(item.getString("name"), item.getString("payload"))
+            }
+        }.getOrDefault(emptyList()))
+    }
+    fun persistScenePresets(items: List<ScenePreset>) {
+        val array = JSONArray()
+        items.forEach { item -> array.put(JSONObject().put("name", item.name).put("payload", item.payload)) }
+        prefs.edit().putString("scene_presets", array.toString()).apply()
+        scenePresets = items
+    }
     LaunchedEffect(outputWidth, videoBitrate, outputFps, audioBitrate) {
         prefs.edit()
             .putInt("output_width", outputWidth)
@@ -163,10 +180,22 @@ private fun MBSAApp() {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color(0xFF9B8CFF),
-            secondary = Color(0xFF73D7C2),
-            background = Color(0xFF0D0E12),
-            surface = Color(0xFF171920)
+            primary = Color(0xFF8AB4FF),
+            onPrimary = Color(0xFF071A33),
+            secondary = Color(0xFF70E1C1),
+            background = Color(0xFF080D16),
+            surface = Color(0xFF111A28),
+            surfaceVariant = Color(0xFF202D40),
+            onSurface = Color(0xFFF1F5FC),
+            onSurfaceVariant = Color(0xFFB7C4D8),
+            error = Color(0xFFFF7B86)
+        ),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(24.dp),
+            extraLarge = RoundedCornerShape(28.dp)
         )
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -175,10 +204,32 @@ private fun MBSAApp() {
                     modifier = Modifier.fillMaxSize().padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("MBSA", fontSize = 36.sp, fontWeight = FontWeight.Black)
-                    Text("MOBILE BROADCAST STUDIO APP", color = Color.LightGray, fontSize = 11.sp, letterSpacing = 2.sp)
-                    Text("сначала выбери режим", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("после выбора приложение запросит только нужные разрешения.", color = Color.LightGray)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(26.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF14243A))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF24466A)) {
+                                    Icon(Icons.Default.Podcasts, contentDescription = null, tint = Color(0xFF8AB4FF), modifier = Modifier.padding(12.dp).size(28.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text("NOVA TECH", color = Color(0xFF70E1C1), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                                    Text("MBSA", fontSize = 32.sp, fontWeight = FontWeight.Black, color = Color.White)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Surface(shape = RoundedCornerShape(50), color = Color(0xFF203C39)) {
+                                    Text("ALPHA 0.1.0", color = Color(0xFF70E1C1), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                                }
+                            }
+                            Text("MOBILE BROADCAST STUDIO", color = Color(0xFFB8C8DD), fontSize = 11.sp, letterSpacing = 1.5.sp)
+                            Text("твоя мобильная эфирная студия", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("выбери сценарий работы — интерфейс подготовит нужные источники и разрешения.", color = Color(0xFFB8C8DD), fontSize = 12.sp)
+                        }
+                    }
+                    Text("ВЫБОР РЕЖИМА", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF70E1C1), letterSpacing = 1.4.sp)
                     StudioMode.entries.forEach { mode ->
                         ModeCard(mode, selectedMode == mode) { selectedMode = mode }
                     }
@@ -211,9 +262,22 @@ private fun MBSAApp() {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("MBSA • STUDIO", fontSize = 26.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { modeConfirmed = false }) { Text("СМЕНИТЬ РЕЖИМ") }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF14243A))
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = RoundedCornerShape(13.dp), color = Color(0xFF24466A)) {
+                                Icon(Icons.Default.Podcasts, contentDescription = null, tint = Color(0xFF8AB4FF), modifier = Modifier.padding(10.dp).size(25.dp))
+                            }
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("NOVA TECH • MBSA", color = Color(0xFF70E1C1), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Text("Эфирная студия", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = { modeConfirmed = false }) { Text("РЕЖИМ") }
+                        }
                     }
                 }
                 item {
@@ -344,6 +408,116 @@ private fun MBSAApp() {
                                     }
                                 }
                             )
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2B)),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Bookmarks, contentDescription = null, tint = Color(0xFF73D7C2))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("ПРЕСЕТЫ СЦЕН", fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                    OutlinedTextField(
+                                        value = scenePresetName,
+                                        onValueChange = { scenePresetName = it.take(32) },
+                                        label = { Text("Название пресета") },
+                                        placeholder = { Text("Например, Новости 16:9") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Button(
+                                        enabled = scenePresetName.isNotBlank(),
+                                        onClick = {
+                                            val payload = JSONObject()
+                                                .put("media", JSONArray(selectedMedia))
+                                                .put("activeMedia", activeMediaIndex)
+                                                .put("transforms", JSONObject().apply {
+                                                    layerTransforms.forEach { (uri, t) ->
+                                                        put(uri, JSONObject().put("scale", t.scale).put("x", t.x).put("y", t.y))
+                                                    }
+                                                })
+                                                .put("volumes", JSONObject().apply { mediaVolumes.forEach { (uri, volume) -> put(uri, volume) } })
+                                                .put("captions", JSONArray().apply {
+                                                    captionLayers.forEach { layer ->
+                                                        put(JSONObject().put("text", layer.text).put("x", layer.x).put("y", layer.y))
+                                                    }
+                                                })
+                                                .put("cameraX", cameraX).put("cameraY", cameraY).put("cameraScale", cameraScale)
+                                                .put("outputWidth", outputWidth).put("videoBitrate", videoBitrate)
+                                                .put("outputFps", outputFps).put("audioBitrate", audioBitrate)
+                                                .toString()
+                                            val item = ScenePreset(scenePresetName.trim(), payload)
+                                            persistScenePresets(scenePresets.filterNot { it.name.equals(item.name, true) } + item)
+                                            status = "пресет «${item.name}» сохранён"
+                                            scenePresetName = ""
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Default.Save, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("СОХРАНИТЬ СЦЕНУ")
+                                    }
+                                    if (scenePresets.isEmpty()) {
+                                        Text("сохраняй композиции, чтобы быстро переключаться между оформлением эфиров.", color = Color.LightGray, fontSize = 12.sp)
+                                    }
+                                    scenePresets.forEach { preset ->
+                                        Row(
+                                            Modifier.fillMaxWidth().background(Color(0xFF222B39), RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(preset.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                                Text("сцена • локальный пресет", color = Color.LightGray, fontSize = 10.sp)
+                                            }
+                                            TextButton(onClick = {
+                                                runCatching {
+                                                    val data = JSONObject(preset.payload)
+                                                    selectedMedia = data.getJSONArray("media").let { arr -> List(arr.length()) { i -> arr.getString(i) } }
+                                                    activeMediaIndex = data.optInt("activeMedia", 0).coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))
+                                                    layerTransforms.clear()
+                                                    val transforms = data.optJSONObject("transforms") ?: JSONObject()
+                                                    transforms.keys().forEach { uri ->
+                                                        val t = transforms.getJSONObject(uri)
+                                                        layerTransforms[uri] = LayerTransform(t.optDouble("scale", 1.0).toFloat(), t.optDouble("x", 0.0).toFloat(), t.optDouble("y", 0.0).toFloat())
+                                                    }
+                                                    mediaVolumes.clear()
+                                                    val volumes = data.optJSONObject("volumes") ?: JSONObject()
+                                                    volumes.keys().forEach { uri -> mediaVolumes[uri] = volumes.optDouble(uri, 1.0).toFloat() }
+                                                    captionLayers.clear()
+                                                    val captions = data.optJSONArray("captions") ?: JSONArray()
+                                                    for (i in 0 until captions.length()) {
+                                                        val c = captions.getJSONObject(i)
+                                                        captionLayers.add(CaptionLayer(c.optString("text"), c.optDouble("x", 0.05).toFloat(), c.optDouble("y", 0.84).toFloat()))
+                                                    }
+                                                    if (captionLayers.isEmpty()) captionLayers.add(CaptionLayer())
+                                                    activeCaptionIndex = 0
+                                                    cameraX = data.optDouble("cameraX", 0.68).toFloat()
+                                                    cameraY = data.optDouble("cameraY", 0.06).toFloat()
+                                                    cameraScale = data.optDouble("cameraScale", 1.0).toFloat()
+                                                    outputWidth = data.optInt("outputWidth", 1280)
+                                                    videoBitrate = data.optDouble("videoBitrate", 2500.0).toFloat()
+                                                    outputFps = data.optDouble("outputFps", 30.0).toFloat()
+                                                    audioBitrate = data.optDouble("audioBitrate", 128.0).toFloat()
+                                                    val activeUri = selectedMedia.getOrNull(activeMediaIndex)
+                                                    val transform = activeUri?.let { layerTransforms[it] } ?: LayerTransform()
+                                                    mediaScale = transform.scale; mediaX = transform.x; mediaY = transform.y
+                                                    captionLayers.firstOrNull()?.let { captionX = it.x; captionY = it.y }
+                                                    status = "загружен пресет «${preset.name}»"
+                                                }.onFailure { status = "не удалось загрузить пресет: ${it.message}" }
+                                            }) { Text("ЗАГРУЗИТЬ") }
+                                            IconButton(onClick = {
+                                                persistScenePresets(scenePresets.filterNot { it.name == preset.name })
+                                                status = "пресет удалён"
+                                            }) { Icon(Icons.Default.Delete, contentDescription = "Удалить пресет", tint = Color(0xFFFF8585)) }
+                                        }
+                                    }
+                                }
+                            }
                             Text("ТЕКСТОВЫЕ СЛОИ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                             captionLayers.forEachIndexed { index, layer ->
                                 Card(
@@ -606,23 +780,32 @@ private fun MBSAApp() {
 private fun ModeCard(mode: StudioMode, selected: Boolean, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) Color(0xFF292641) else Color(0xFF191C24)
-        ),
-        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B8CFF)) else null
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF1A3450) else Color(0xFF111A28)),
+        border = androidx.compose.foundation.BorderStroke(
+            if (selected) 1.5.dp else 0.7.dp,
+            if (selected) Color(0xFF70E1C1) else Color(0xFF26364B)
+        )
     ) {
-        Row(
-            Modifier.padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(mode.icon, contentDescription = null, tint = Color(0xFFB5A9FF), modifier = Modifier.size(32.dp))
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(mode.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(mode.description, color = Color.LightGray, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(14.dp), color = if (selected) Color(0xFF28566A) else Color(0xFF202D40)) {
+                Icon(mode.icon, contentDescription = null, tint = if (selected) Color(0xFF70E1C1) else Color(0xFF8AB4FF), modifier = Modifier.padding(12.dp).size(27.dp))
             }
-            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = Color(0xFF73D7C2))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(mode.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                Text(mode.description, color = Color(0xFFB7C4D8), fontSize = 12.sp)
+                Text(
+                    listOfNotNull(
+                        if (mode.needsScreen) "ЭКРАН" else null,
+                        if (mode.needsCamera) "КАМЕРА" else null,
+                        if (mode.needsMedia) "МЕДИА" else null,
+                        if (mode == StudioMode.CAMERA || mode == StudioMode.GAME_CAMERA) "МИКРОФОН" else null
+                    ).joinToString("  •  ").ifBlank { "ИСТОЧНИКИ НЕ ТРЕБУЮТСЯ" },
+                    color = Color(0xFF70E1C1), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp
+                )
+            }
+            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = "Выбрано", tint = Color(0xFF70E1C1), modifier = Modifier.size(23.dp))
         }
     }
 }
