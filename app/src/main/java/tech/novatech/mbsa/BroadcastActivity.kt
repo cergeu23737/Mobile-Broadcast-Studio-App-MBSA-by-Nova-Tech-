@@ -184,7 +184,8 @@ class BroadcastActivity : ComponentActivity() {
                             cameraOffsetX = cameraX,
                             cameraOffsetY = cameraY,
                             cameraScale = cameraScale,
-                            extraLayers = mediaUris.drop(1).map { createMediaSource(it) }
+                            extraLayers = mediaUris.drop(1).map { createMediaSource(it) },
+                            extraLayerTransforms = layerTransforms.drop(1)
                         )
                         else -> error("неизвестный режим: $mode")
                     }
