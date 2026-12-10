@@ -105,6 +105,7 @@ class BroadcastActivity : ComponentActivity() {
         const val EXTRA_VIDEO_BITRATE = "video_bitrate"
         const val EXTRA_OUTPUT_FPS = "output_fps"
         const val EXTRA_AUDIO_BITRATE = "audio_bitrate"
+        const val EXTRA_MASTER_VOLUME = "master_volume"
     }
 
     private var stream: GenericStream? = null
@@ -153,11 +154,13 @@ class BroadcastActivity : ComponentActivity() {
         val videoBitrate = intent.getIntExtra(EXTRA_VIDEO_BITRATE, 2_500_000)
         val outputFps = intent.getIntExtra(EXTRA_OUTPUT_FPS, 30)
         val audioBitrate = intent.getIntExtra(EXTRA_AUDIO_BITRATE, 128_000)
+        val initialMasterVolume = intent.getFloatExtra(EXTRA_MASTER_VOLUME, 1f).coerceIn(0f, 1.5f)
 
         setContent {
             var status by remember { mutableStateOf("готово к запуску") }
             var starting by remember { mutableStateOf(false) }
             var live by remember { mutableStateOf(false) }
+            var masterVolume by remember { mutableFloatStateOf(initialMasterVolume) }
 
             val checker = remember {
                 object : ConnectChecker {
@@ -224,7 +227,7 @@ class BroadcastActivity : ComponentActivity() {
                         else -> error("неизвестный режим: $mode")
                     }
 
-                    val audioSourceAndConfig = createAudioSource(mode, mediaUris, mediaVolumes)
+                    val audioSourceAndConfig = createAudioSource(mode, mediaUris, mediaVolumes, masterVolume)
                     val audioSource = audioSourceAndConfig.first
                     activeAudioSource = audioSource
                     val sampleRate = audioSourceAndConfig.second
@@ -404,6 +407,22 @@ class BroadcastActivity : ComponentActivity() {
                                 Text("Источник звука: ${sampleRateLabel(mode, mediaUris.firstOrNull())}", color = Color(0xFFB7C4D8), fontSize = 12.sp)
                             }
                         }
+                        if (mode == "TV" || mode == "TV_CAMERA") {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF111A28))
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("ГЛАВНЫЙ АУДИОМИКШЕР", color = Color(0xFF70E1C1), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Общая громкость: ${(masterVolume * 100).toInt()}%", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Slider(value = masterVolume, onValueChange = {
+                                        masterVolume = it
+                                        (activeAudioSource as? MultiTrackAudioSource)?.setMasterGain(it)
+                                    }, valueRange = 0f..1.5f)
+                                    Text("Управляет суммарным уровнем всех совместимых медиодорожек.", color = Color(0xFF8494AA), fontSize = 11.sp)
+                                }
+                            }
+                        }
                         if (mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA") {
                             Button(onClick = { switchCamera() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                                 Icon(Icons.Default.Cameraswitch, contentDescription = null)
@@ -460,7 +479,7 @@ class BroadcastActivity : ComponentActivity() {
         return BitmapSource(bitmap)
     }
 
-    private fun createAudioSource(mode: String, mediaUris: List<Uri>, volumes: List<Float>): Triple<AudioSource, Int, Boolean> {
+    private fun createAudioSource(mode: String, mediaUris: List<Uri>, volumes: List<Float>, masterVolume: Float): Triple<AudioSource, Int, Boolean> {
         // TV modes are media-only: never fall back to the device microphone.
         if (mode == "TV" || mode == "TV_CAMERA") {
             data class TrackInfo(val uri: Uri, val sampleRate: Int, val channels: Int, val volume: Float)
@@ -493,7 +512,7 @@ class BroadcastActivity : ComponentActivity() {
             val compatible = tracks.filter {
                 it.sampleRate == reference.sampleRate && it.channels == reference.channels
             }
-            val mixer = MultiTrackAudioSource(this, compatible.map { it.uri to it.volume })
+            val mixer = MultiTrackAudioSource(this, compatible.map { it.uri to it.volume }, masterVolume)
             return Triple(mixer, reference.sampleRate, reference.channels > 1)
         }
         val uri = mediaUris.firstOrNull()
