@@ -89,8 +89,8 @@ fun SceneEditorPreview(
             Box(
                 modifier = Modifier.fillMaxSize()
                     .graphicsLayer {
-                        scaleX = mediaScale.coerceIn(1f, 2.5f)
-                        scaleY = mediaScale.coerceIn(1f, 2.5f)
+                        scaleX = mediaScale.coerceIn(0.5f, 2.5f)
+                        scaleY = mediaScale.coerceIn(0.5f, 2.5f)
                         translationX = mediaOffsetX.toFloat()
                         translationY = mediaOffsetY.toFloat()
                     }
@@ -101,7 +101,7 @@ fun SceneEditorPreview(
                         detectTransformGestures { centroid, pan, zoom, rotation ->
                             currentX = (currentX + pan.x / canvasWidth).coerceIn(-0.5f, 0.5f)
                             currentY = (currentY - pan.y / canvasHeight).coerceIn(-0.5f, 0.5f)
-                            currentScale = (currentScale * zoom).coerceIn(1f, 2.5f)
+                            currentScale = (currentScale * zoom).coerceIn(0.5f, 2.5f)
                             onMediaMove(currentX, currentY)
                             onMediaScale(currentScale)
                         }
