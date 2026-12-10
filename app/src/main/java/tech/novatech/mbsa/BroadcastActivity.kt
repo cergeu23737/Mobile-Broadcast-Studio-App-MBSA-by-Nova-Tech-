@@ -27,10 +27,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -48,6 +65,21 @@ import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.sources.video.VideoFileSource
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.library.generic.GenericStream
+
+
+@Composable
+private fun OutputMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(13.dp),
+        color = Color(0xFF1B293B)
+    ) {
+        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, color = Color(0xFF8FA3BD), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
 
 class BroadcastActivity : ComponentActivity() {
     companion object {
@@ -247,65 +279,142 @@ class BroadcastActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            MaterialTheme(
+                colorScheme = androidx.compose.material3.darkColorScheme(
+                    primary = Color(0xFF8AB4FF),
+                    onPrimary = Color(0xFF071A33),
+                    secondary = Color(0xFF70E1C1),
+                    background = Color(0xFF080D16),
+                    surface = Color(0xFF111A28),
+                    surfaceVariant = Color(0xFF202D40)
+                )
+            ) {
+                Surface(Modifier.fillMaxSize(), color = Color(0xFF080D16)) {
                     Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("MBSA • LIVE", style = MaterialTheme.typography.headlineMedium)
-                        Text(modeLabel(mode), style = MaterialTheme.typography.titleMedium)
-                        Text("источники: ${sourceLabel(mode)}")
-                        if ((mode == "TV" || mode == "TV_CAMERA") && mediaUris.isEmpty()) {
-                            Text("для TV Mode сначала добавь видео или изображение в медиасцену.")
-                        } else {
-                            Text(status)
-                            Button(
-                                enabled = !starting,
-                                onClick = {
-                                    if (live || stream != null) {
-                                        stopStream()
-                                        live = false
-                                        starting = false
-                                        status = "эфир остановлен"
-                                    } else {
-                                        starting = true
-                                        val cameraNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
-                                        val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA"
-                                        val permissions = buildList {
-                                            if (cameraNeeded) add(Manifest.permission.CAMERA)
-                                            if (micNeeded) add(Manifest.permission.RECORD_AUDIO)
-                                        }.toTypedArray()
-                                        if (permissions.isEmpty()) {
-                                            if (mode == "GAME" || mode == "GAME_CAMERA") {
-                                                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                                                projectionLauncher.launch(manager.createScreenCaptureIntent())
-                                            } else {
-                                                startAfterPermissions()
-                                            }
-                                            return@Button
-                                        }
-                                        permissionLauncher.launch(permissions)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
+                        Card(
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF14243A))
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(18.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(if (live || stream != null) "ОСТАНОВИТЬ ЭФИР" else if (starting) "ЗАПУСК…" else "НАЧАТЬ ТРАНСЛЯЦИЮ")
+                                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF24466A)) {
+                                    Icon(Icons.Default.Podcasts, contentDescription = null, tint = Color(0xFF8AB4FF), modifier = Modifier.padding(12.dp))
+                                }
+                                Spacer(Modifier.height(1.dp))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text("NOVA TECH • MBSA", color = Color(0xFF70E1C1), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                                    Text("Эфирная аппаратная", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                    Text(modeLabel(mode), color = Color(0xFFB7C4D8), fontSize = 12.sp)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = when {
+                                        live -> Color(0xFF193D32)
+                                        starting -> Color(0xFF3D3420)
+                                        else -> Color(0xFF263449)
+                                    }
+                                ) {
+                                    Text(
+                                        when { live -> "LIVE"; starting -> "CONNECTING"; else -> "STANDBY" },
+                                        color = when { live -> Color(0xFF70E1C1); starting -> Color(0xFFFFD27A); else -> Color(0xFFB7C4D8) },
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text("кодек: H.264 • ${outputWidth}×${outputHeight} • ${outputFps} FPS")
-                        Text("звук: AAC • ${sampleRateLabel(mode, mediaUris.firstOrNull())}")
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF111A28))
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("СОСТОЯНИЕ ТРАНСЛЯЦИИ", color = Color(0xFF70E1C1), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                                Text(status, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                if (starting && !live) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = Color(0xFF70E1C1),
+                                        trackColor = Color(0xFF263449)
+                                    )
+                                }
+                                Button(
+                                    enabled = !starting || live,
+                                    onClick = {
+                                        if (live || stream != null) {
+                                            stopStream()
+                                            live = false
+                                            starting = false
+                                            status = "эфир остановлен"
+                                        } else {
+                                            starting = true
+                                            val cameraNeeded = mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA"
+                                            val micNeeded = mode == "CAMERA" || mode == "GAME_CAMERA"
+                                            val permissions = buildList {
+                                                if (cameraNeeded) add(Manifest.permission.CAMERA)
+                                                if (micNeeded) add(Manifest.permission.RECORD_AUDIO)
+                                            }.toTypedArray()
+                                            if (permissions.isEmpty()) {
+                                                if (mode == "GAME" || mode == "GAME_CAMERA") {
+                                                    val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                                    projectionLauncher.launch(manager.createScreenCaptureIntent())
+                                                } else {
+                                                    startAfterPermissions()
+                                                }
+                                                return@Button
+                                            }
+                                            permissionLauncher.launch(permissions)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(if (live || stream != null) Icons.Default.Stop else Icons.Default.Podcasts, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (live || stream != null) "ОСТАНОВИТЬ ЭФИР" else if (starting) "ПОДКЛЮЧЕНИЕ…" else "НАЧАТЬ ТРАНСЛЯЦИЮ")
+                                }
+                            }
+                        }
+                        if ((mode == "TV" || mode == "TV_CAMERA") && mediaUris.isEmpty()) {
+                            Text("для TV Mode сначала добавь видео или изображение в медиасцену.", color = Color(0xFFFFD27A))
+                        }
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF111A28))
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("ПАРАМЕТРЫ ВЫХОДА", color = Color(0xFF70E1C1), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutputMetric("ВИДЕО", "${outputWidth}×${outputHeight}", Modifier.weight(1f))
+                                    OutputMetric("ЧАСТОТА", "${outputFps} FPS", Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutputMetric("ВИДЕОБИТРЕЙТ", "${videoBitrate / 1000} кбит/с", Modifier.weight(1f))
+                                    OutputMetric("АУДИО", "${audioBitrate / 1000} кбит/с", Modifier.weight(1f))
+                                }
+                                HorizontalDivider(color = Color(0xFF263449))
+                                Text("Кодек H.264 • звук AAC • RTMP / RTMPS", color = Color(0xFFB7C4D8), fontSize = 12.sp)
+                                Text("Источник звука: ${sampleRateLabel(mode, mediaUris.firstOrNull())}", color = Color(0xFFB7C4D8), fontSize = 12.sp)
+                            }
+                        }
                         if (mode == "CAMERA" || mode == "GAME_CAMERA" || mode == "TV_CAMERA") {
-                            Button(onClick = { switchCamera() }, modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = { switchCamera() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                Icon(Icons.Default.Cameraswitch, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
                                 Text("ПЕРЕКЛЮЧИТЬ КАМЕРУ")
                             }
                         }
-                        Button(onClick = { toggleAudioMute() }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { toggleAudioMute() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                            Icon(if (isAudioMuted()) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
                             Text(if (isAudioMuted()) "ВКЛЮЧИТЬ ЗВУК" else "ВЫКЛЮЧИТЬ ЗВУК")
                         }
-                        Text("транспорт: RTMP / RTMPS")
-                        Text("сцена работает пока это окно открыто. android отдельно запросит системное разрешение на захват экрана.")
+                        Text("сцена работает, пока это окно открыто. Android отдельно запрашивает системное разрешение на захват экрана.", color = Color(0xFF8494AA), fontSize = 11.sp)
                     }
                 }
             }
