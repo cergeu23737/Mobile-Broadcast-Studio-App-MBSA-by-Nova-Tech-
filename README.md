@@ -32,9 +32,9 @@ For Telegram Live, enter the server URL and stream key supplied by Telegram in a
 
 ## Current limitations
 
-- The current scene editor uses position and scale sliders; it does not yet have a live draggable preview.
+- The scene editor includes a touch preview: drag the primary media layer with one finger and pinch to scale it; drag the active text layer to reposition it. The preview shows a still image or the first video frame, not a live encoder monitor.
 - TV mode currently uses the first selected media item; playlist switching is not implemented.
-- Camera picture-in-picture position is currently fixed.
+- Camera picture-in-picture position and size are adjustable with controls; direct touch dragging is not implemented.
 - Profiles are stored in app preferences; stream keys are not encrypted yet.
 - A successful Android build does not prove a successful live broadcast. RTMP/Telegram streaming still requires testing on a physical device against a real server. No successful Telegram test is claimed yet.
 
