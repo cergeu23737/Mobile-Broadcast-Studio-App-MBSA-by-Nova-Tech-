@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
  */
 class MultiTrackAudioSource(
     context: Context,
-    tracks: List<Pair<Uri, Float>>
+    tracks: List<Pair<Uri, Float>>,
+    masterVolume: Float = 1f
 ) : AudioSource() {
     private data class PcmFrame(val bytes: ByteArray, val timestampUs: Long)
 
