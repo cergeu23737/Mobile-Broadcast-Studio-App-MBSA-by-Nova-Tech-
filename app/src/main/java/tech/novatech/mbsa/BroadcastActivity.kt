@@ -422,12 +422,13 @@ class BroadcastActivity : ComponentActivity() {
                                         (activeAudioSource as? MultiTrackAudioSource)?.setMasterGain(it)
                                     }, valueRange = 0f..1.5f)
                                     Text("Управляет суммарным уровнем всех совместимых медиодорожек.", color = Color(0xFF8494AA), fontSize = 11.sp)
-                                    if (mediaUris.size > 1) {
+                                    val mixer = activeAudioSource as? MultiTrackAudioSource
+                                    if ((mixer?.trackCount() ?: 0) > 1) {
                                         HorizontalDivider(color = Color(0xFF263449))
                                         Text("УРОВНИ ОТДЕЛЬНЫХ ДОРОЖЕК", color = Color(0xFF70E1C1), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        mediaUris.forEachIndexed { index, uri ->
-                                            val gain = trackVolumes.getOrElse(index) { 1f }
-                                            Text("Дорожка ${index + 1}: ${(gain * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
+                                        repeat(mixer!!.trackCount()) { index ->
+                                            val gain = trackVolumes.getOrElse(index) { mixer.trackGain(index) }
+                                            Text("Аудиодорожка ${index + 1}: ${(gain * 100).toInt()}%", color = Color.White, fontSize = 12.sp)
                                             Slider(
                                                 value = gain,
                                                 onValueChange = { value ->
