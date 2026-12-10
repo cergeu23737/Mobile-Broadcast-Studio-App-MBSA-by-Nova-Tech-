@@ -158,7 +158,7 @@ class BroadcastActivity : ComponentActivity() {
         val initialMasterVolume = intent.getFloatExtra(EXTRA_MASTER_VOLUME, 1f).coerceIn(0f, 1.5f)
 
         setContent {
-            var trackVolumes by remember { mutableStateOf(mediaVolumes) }
+            var trackVolumes by remember { mutableStateOf(emptyList<Float>()) }
             var status by remember { mutableStateOf("готово к запуску") }
             var starting by remember { mutableStateOf(false) }
             var live by remember { mutableStateOf(false) }
