@@ -21,6 +21,7 @@ class MultiTrackAudioSource(
 
     private val sources = tracks.map { (uri, _) -> AudioFileSource(context, uri, true) }
     private val gains = tracks.map { (_, volume) -> volume.coerceIn(0f, 1.5f) }
+    @Volatile private var masterGain = masterVolume.coerceIn(0f, 1.5f)
     private val latestFrames = arrayOfNulls<PcmFrame>(sources.size)
     private val lock = Any()
     @Volatile private var running = false
@@ -69,7 +70,7 @@ class MultiTrackAudioSource(
                 }
                 if (byteIndex + 1 >= pcm.size) continue
                 val value = ((pcm[byteIndex].toInt() and 0xFF) or (pcm[byteIndex + 1].toInt() shl 8)).toShort().toInt()
-                mixed += value * gains[trackIndex]
+                mixed += value * gains[trackIndex] * masterGain
             }
             val clipped = mixed.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             output[byteIndex] = (clipped and 0xFF).toByte()
@@ -86,6 +87,9 @@ class MultiTrackAudioSource(
     }
 
     override fun isRunning(): Boolean = running
+
+    fun setMasterGain(value: Float) { masterGain = value.coerceIn(0f, 1.5f) }
+    fun masterGain(): Float = masterGain
 
     fun mute() { muted = true }
     fun unMute() { muted = false }
