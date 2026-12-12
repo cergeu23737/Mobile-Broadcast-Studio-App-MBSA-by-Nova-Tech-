@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -203,7 +205,10 @@ private fun MBSAApp() {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (!modeConfirmed) {
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Card(
@@ -253,7 +258,7 @@ private fun MBSAApp() {
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("ПРОДОЛЖИТЬ В СТУДИЮ") }
+                    ) { Text("ВЫБРАТЬ РЕЖИМ И ПРОДОЛЖИТЬ") }
                     Text(status, color = MaterialTheme.colorScheme.secondary)
                     Text("разрешение на захват экрана Android покажет отдельно при запуске Game Mode.", color = Color.Gray, fontSize = 12.sp)
                 }
