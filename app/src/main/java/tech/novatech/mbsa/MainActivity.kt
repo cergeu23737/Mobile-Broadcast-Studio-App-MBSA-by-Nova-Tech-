@@ -102,6 +102,7 @@ private fun MBSAApp() {
     var cameraY by remember { mutableFloatStateOf(0.06f) }
     var cameraScale by remember { mutableFloatStateOf(1f) }
     var outputWidth by remember { mutableIntStateOf(prefs.getInt("output_width", 1280)) }
+    var outputPortrait by remember { mutableStateOf(prefs.getBoolean("output_portrait", false)) }
     var videoBitrate by remember { mutableFloatStateOf(prefs.getFloat("video_bitrate", 2500f)) }
     var outputFps by remember { mutableFloatStateOf(prefs.getFloat("output_fps", 30f)) }
     var audioBitrate by remember { mutableFloatStateOf(prefs.getFloat("audio_bitrate", 128f)) }
@@ -122,9 +123,10 @@ private fun MBSAApp() {
         prefs.edit().putString("scene_presets", array.toString()).apply()
         scenePresets = items
     }
-    LaunchedEffect(outputWidth, videoBitrate, outputFps, audioBitrate, masterVolume) {
+    LaunchedEffect(outputWidth, outputPortrait, videoBitrate, outputFps, audioBitrate, masterVolume) {
         prefs.edit()
             .putInt("output_width", outputWidth)
+            .putBoolean("output_portrait", outputPortrait)
             .putFloat("video_bitrate", videoBitrate)
             .putFloat("output_fps", outputFps)
             .putFloat("audio_bitrate", audioBitrate)
@@ -299,13 +301,34 @@ private fun MBSAApp() {
                         if (mode.needsMedia) {
                             Text("Медиабиблиотека", fontWeight = FontWeight.SemiBold)
                             Text("Добавляй видео и изображения для телевизионных сцен.")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { mediaPicker.launch(arrayOf("video/*")) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Видео")
+                                }
+                                OutlinedButton(
+                                    onClick = { mediaPicker.launch(arrayOf("image/*")) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Image, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Фото")
+                                }
+                            }
                             OutlinedButton(
-                                onClick = { mediaPicker.launch(arrayOf("image/*", "video/*")) },
+                                onClick = {
+                                    captionLayers.add(CaptionLayer("Новый текст"))
+                                    activeCaptionIndex = captionLayers.lastIndex
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
+                                Icon(Icons.Default.Title, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Добавить видео или изображения")
+                                Text("Добавить текст поверх сцены")
                             }
                             Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
                             selectedMedia.forEachIndexed { index, mediaUri ->
@@ -387,6 +410,7 @@ private fun MBSAApp() {
                             }
                             SceneEditorPreview(
                                 mediaCount = selectedMedia.size,
+                                aspectRatio = if (outputPortrait) outputWidth.toFloat() / (outputWidth * 16f / 9f) else 16f / 9f,
                                 mediaUris = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size)),
                                 caption = captionLayers.getOrNull(activeCaptionIndex)?.text.orEmpty(),
                                 mediaScale = mediaScale,
@@ -455,7 +479,7 @@ private fun MBSAApp() {
                                                     }
                                                 })
                                                 .put("cameraX", cameraX).put("cameraY", cameraY).put("cameraScale", cameraScale)
-                                                .put("outputWidth", outputWidth).put("videoBitrate", videoBitrate)
+                                                .put("outputWidth", outputWidth).put("outputPortrait", outputPortrait).put("videoBitrate", videoBitrate)
                                                 .put("outputFps", outputFps).put("audioBitrate", audioBitrate)
                                                 .toString()
                                             val item = ScenePreset(scenePresetName.trim(), payload)
@@ -507,6 +531,7 @@ private fun MBSAApp() {
                                                     cameraY = data.optDouble("cameraY", 0.06).toFloat()
                                                     cameraScale = data.optDouble("cameraScale", 1.0).toFloat()
                                                     outputWidth = data.optInt("outputWidth", 1280)
+                                                    outputPortrait = data.optBoolean("outputPortrait", false)
                                                     videoBitrate = data.optDouble("videoBitrate", 2500.0).toFloat()
                                                     outputFps = data.optDouble("outputFps", 30.0).toFloat()
                                                     audioBitrate = data.optDouble("audioBitrate", 128.0).toFloat()
@@ -649,6 +674,12 @@ private fun MBSAApp() {
                         FilterChip(selected = outputWidth == 1280, onClick = { outputWidth = 1280 }, label = { Text("720p") })
                         FilterChip(selected = outputWidth == 1920, onClick = { outputWidth = 1920 }, label = { Text("1080p") })
                     }
+                    Text("ФОРМАТ КАДРА", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !outputPortrait, onClick = { outputPortrait = false }, label = { Text("16:9 • горизонтальный") })
+                        FilterChip(selected = outputPortrait, onClick = { outputPortrait = true }, label = { Text("9:16 • вертикальный") })
+                    }
+                    Text(if (outputPortrait) "вертикальный эфир • ${outputWidth}×${outputWidth * 16 / 9}" else "горизонтальный эфир • ${outputWidth}×${outputWidth * 9 / 16}", color = Color.LightGray, fontSize = 11.sp)
                     Text("видеобитрейт: ${videoBitrate.toInt()} кбит/с")
                     Slider(value = videoBitrate, onValueChange = { videoBitrate = it }, valueRange = 800f..8000f)
                     Text("частота кадров: ${outputFps.toInt()} FPS")
@@ -762,7 +793,7 @@ private fun MBSAApp() {
                                             .putExtra(BroadcastActivity.EXTRA_CAMERA_Y, cameraY)
                                             .putExtra(BroadcastActivity.EXTRA_CAMERA_SCALE, cameraScale)
                                             .putExtra(BroadcastActivity.EXTRA_OUTPUT_WIDTH, outputWidth)
-                                            .putExtra(BroadcastActivity.EXTRA_OUTPUT_HEIGHT, outputWidth * 9 / 16)
+                                            .putExtra(BroadcastActivity.EXTRA_OUTPUT_HEIGHT, if (outputPortrait) outputWidth * 16 / 9 else outputWidth * 9 / 16)
                                             .putExtra(BroadcastActivity.EXTRA_VIDEO_BITRATE, (videoBitrate * 1000).toInt())
                                             .putExtra(BroadcastActivity.EXTRA_OUTPUT_FPS, outputFps.toInt())
                                             .putExtra(BroadcastActivity.EXTRA_AUDIO_BITRATE, (audioBitrate * 1000).toInt())
