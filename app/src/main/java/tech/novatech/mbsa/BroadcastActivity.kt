@@ -57,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.common.AudioCodec
+import com.pedro.common.VideoCodec
 import com.pedro.common.socket.base.SocketType
 import com.pedro.encoder.input.sources.audio.AudioFileSource
 import com.pedro.encoder.input.sources.audio.AudioSource
@@ -209,16 +211,23 @@ class BroadcastActivity : ComponentActivity() {
                         "TV" -> {
                             val media = createMediaSource(mediaUris.firstOrNull())
                             val caption = createCaptionSource(captionLayers)
-                            CompositeVideoSource(
-                                media,
-                                caption = caption,
-                                primaryAspectRatio = getMediaAspectRatio(mediaUris.firstOrNull()),
-                                primaryScale = 1f,
-                                primaryOffsetX = 0f,
-                                primaryOffsetY = 0f,
-                                extraLayers = mediaUris.drop(1).map { createMediaSource(it) },
-                                extraLayerTransforms = layerTransforms.drop(1)
-                            )
+                            val extraMedia = mediaUris.drop(1).map { createMediaSource(it) }
+                            // Use RootEncoder's native media source for the common single-source case.
+                            // The custom EGL compositor is only needed when the scene has overlays/layers.
+                            if (caption == null && extraMedia.isEmpty()) {
+                                media
+                            } else {
+                                CompositeVideoSource(
+                                    media,
+                                    caption = caption,
+                                    primaryAspectRatio = getMediaAspectRatio(mediaUris.firstOrNull()),
+                                    primaryScale = 1f,
+                                    primaryOffsetX = 0f,
+                                    primaryOffsetY = 0f,
+                                    extraLayers = extraMedia,
+                                    extraLayerTransforms = layerTransforms.drop(1)
+                                )
+                            }
                         }
                         "TV_CAMERA" -> CompositeVideoSource(
                             createMediaSource(mediaUris.firstOrNull()),
@@ -243,6 +252,9 @@ class BroadcastActivity : ComponentActivity() {
                     val sampleRate = audioSourceAndConfig.second
                     val stereo = audioSourceAndConfig.third
                     val liveStream = GenericStream(this, checker, videoSource, audioSource)
+                    // Telegram ingest expects a conventional H.264 video + AAC audio RTMP stream.
+                    liveStream.setVideoCodec(VideoCodec.H264)
+                    liveStream.setAudioCodec(AudioCodec.AAC)
                     // Use the direct Java socket implementation for custom RTMP/RTMPS endpoints.
                     // This avoids Ktor socket compatibility issues reported by RootEncoder users.
                     liveStream.getStreamClient().setSocketType(SocketType.JAVA)
