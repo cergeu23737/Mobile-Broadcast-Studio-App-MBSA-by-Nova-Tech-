@@ -13,9 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -24,9 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -85,30 +81,9 @@ fun SceneEditorPreview(
         ) {
             val canvasWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
             val canvasHeight = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-            val mediaOffsetX = (mediaX * canvasWidth).roundToInt()
-            val mediaOffsetY = (-mediaY * canvasHeight).roundToInt()
             Box(
                 modifier = Modifier.fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = mediaScale.coerceIn(0.5f, 2.5f)
-                        scaleY = mediaScale.coerceIn(0.5f, 2.5f)
-                        translationX = mediaOffsetX.toFloat()
-                        translationY = mediaOffsetY.toFloat()
-                    }
-                    .pointerInput(canvasWidth, canvasHeight, mediaX, mediaY, mediaScale) {
-                        var currentX = mediaX
-                        var currentY = mediaY
-                        var currentScale = mediaScale
-                        detectTransformGestures { centroid, pan, zoom, rotation ->
-                            currentX = (currentX + pan.x / canvasWidth).coerceIn(-0.5f, 0.5f)
-                            currentY = (currentY - pan.y / canvasHeight).coerceIn(-0.5f, 0.5f)
-                            currentScale = (currentScale * zoom).coerceIn(0.5f, 2.5f)
-                            onMediaMove(currentX, currentY)
-                            onMediaScale(currentScale)
-                        }
-                    }
-                    .border(1.dp, Color(0xFF9B8CFF))
-                    .background(Color(0xFF171A25).copy(alpha = 0.72f)),
+                    .background(Color(0xFF080A10)),
                 contentAlignment = Alignment.Center
             ) {
                 if (previewBitmap != null) {
@@ -122,8 +97,6 @@ fun SceneEditorPreview(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(if (mediaCount > 0) "МЕДИА • $mediaCount" else "МЕДИАФАЙЛ НЕ ВЫБРАН",
                             color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("перемещение: один палец • масштаб: два пальца", color = Color.LightGray, fontSize = 10.sp)
-                        Text("масштаб: %.2f×".format(mediaScale), color = Color(0xFFB5A9FF), fontSize = 10.sp)
                     }
                 }
             }
