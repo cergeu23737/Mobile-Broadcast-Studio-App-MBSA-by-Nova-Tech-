@@ -208,9 +208,9 @@ class BroadcastActivity : ComponentActivity() {
                                 media,
                                 caption = caption,
                                 primaryAspectRatio = getMediaAspectRatio(mediaUris.firstOrNull()),
-                                primaryScale = effectiveMediaScale,
-                                primaryOffsetX = effectiveMediaX,
-                                primaryOffsetY = effectiveMediaY,
+                                primaryScale = 1f,
+                                primaryOffsetX = 0f,
+                                primaryOffsetY = 0f,
                                 extraLayers = mediaUris.drop(1).map { createMediaSource(it) },
                                 extraLayerTransforms = layerTransforms.drop(1)
                             )
