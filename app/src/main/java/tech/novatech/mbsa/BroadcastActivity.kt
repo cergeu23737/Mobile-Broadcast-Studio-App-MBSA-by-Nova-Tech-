@@ -171,7 +171,11 @@ class BroadcastActivity : ComponentActivity() {
                     override fun onConnectionStarted(url: String) = runOnUiThread { status = "подключение к серверу…" }
                     override fun onConnectionSuccess() = runOnUiThread { status = "эфир идёт • сервер подключён"; live = true; starting = false }
                     override fun onConnectionFailed(reason: String) = runOnUiThread {
-                        status = "ошибка подключения: $reason"; live = false; starting = false; stopStream()
+                        // Keep the server's actual reason visible; do not replace it with a generic message.
+                        status = "ошибка RTMP: $reason"
+                        live = false
+                        starting = false
+                        stopStream()
                     }
                     override fun onNewBitrate(bitrate: Long) = runOnUiThread {
                         status = if (live) {
@@ -242,7 +246,9 @@ class BroadcastActivity : ComponentActivity() {
                     // Use the direct Java socket implementation for custom RTMP/RTMPS endpoints.
                     // This avoids Ktor socket compatibility issues reported by RootEncoder users.
                     liveStream.getStreamClient().setSocketType(SocketType.JAVA)
-                    liveStream.getStreamClient().setSocketTimeout(15_000L)
+                    liveStream.getStreamClient().setSocketTimeout(30_000L)
+                    // Retry transient DNS, mobile-network and Wi-Fi interruptions.
+                    liveStream.getStreamClient().setReTries(5)
                     stream = liveStream
                     if (!liveStream.prepareVideo(outputWidth, outputHeight, videoBitrate, outputFps, 2, 0)) {
                         error("устройство не поддерживает выбранный формат видео")
@@ -250,9 +256,10 @@ class BroadcastActivity : ComponentActivity() {
                     if (!liveStream.prepareAudio(sampleRate, stereo, audioBitrate, false, false)) {
                         error("не удалось подготовить источник звука")
                     }
-                    liveStream.startStream(endpoint)
-                    status = "кодирование запущено • ожидаем ответ RTMP-сервера"
                     starting = true
+                    live = false
+                    status = "подключаемся к RTMP-серверу…"
+                    liveStream.startStream(endpoint)
                 } catch (e: Exception) {
                     status = "не удалось запустить эфир: ${e.message ?: e.javaClass.simpleName}"
                     starting = false
