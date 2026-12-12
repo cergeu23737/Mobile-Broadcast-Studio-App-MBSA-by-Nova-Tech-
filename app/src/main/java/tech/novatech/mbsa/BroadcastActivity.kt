@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.common.socket.base.SocketType
 import com.pedro.encoder.input.sources.audio.AudioFileSource
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.InternalAudioSource
@@ -235,6 +236,10 @@ class BroadcastActivity : ComponentActivity() {
                     val sampleRate = audioSourceAndConfig.second
                     val stereo = audioSourceAndConfig.third
                     val liveStream = GenericStream(this, checker, videoSource, audioSource)
+                    // Use the direct Java socket implementation for custom RTMP/RTMPS endpoints.
+                    // This avoids Ktor socket compatibility issues reported by RootEncoder users.
+                    liveStream.getStreamClient().setSocketType(SocketType.JAVA)
+                    liveStream.getStreamClient().setSocketTimeout(15_000L)
                     stream = liveStream
                     if (!liveStream.prepareVideo(outputWidth, outputHeight, videoBitrate, outputFps, 2, 0)) {
                         error("устройство не поддерживает выбранный формат видео")
