@@ -95,6 +95,8 @@ class MultiTrackAudioSource(
         if (index in 0 until gains.length()) gains.set(index, java.lang.Float.floatToIntBits(value.coerceIn(0f, 1.5f)))
     }
     fun masterGain(): Float = masterGain
+    fun trackCount(): Int = sources.size
+    fun trackGain(index: Int): Float = if (index in 0 until gains.length()) java.lang.Float.intBitsToFloat(gains.get(index)) else 1f
 
     fun mute() { muted = true }
     fun unMute() { muted = false }
