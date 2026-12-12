@@ -303,6 +303,55 @@ private fun MBSAApp() {
                     }
                 }
                 item {
+                    selectedMode?.takeIf { it.needsMedia }?.let {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("ПРЕДПРОСМОТР", color = Color(0xFF70E1C1), fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text(if (outputPortrait) "9:16" else "16:9", color = Color.LightGray, fontSize = 11.sp)
+                            }
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF05070B)),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(6.dp)) {
+                                SceneEditorPreview(
+                                    mediaCount = selectedMedia.size,
+                                    aspectRatio = if (outputPortrait) outputWidth.toFloat() / (outputWidth * 16f / 9f) else 16f / 9f,
+                                    mediaUris = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size)),
+                                    caption = captionLayers.getOrNull(activeCaptionIndex)?.text.orEmpty(),
+                                    mediaScale = mediaScale,
+                                    mediaX = mediaX,
+                                    mediaY = mediaY,
+                                    captionX = captionLayers.getOrNull(activeCaptionIndex)?.x ?: captionX,
+                                    captionY = captionLayers.getOrNull(activeCaptionIndex)?.y ?: captionY,
+                                    onMediaMove = { x, y ->
+                                        mediaX = x
+                                        mediaY = y
+                                        selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                            layerTransforms[uri] = LayerTransform(mediaScale, x, y)
+                                        }
+                                    },
+                                    onMediaScale = { scale ->
+                                        mediaScale = scale
+                                        selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
+                                            layerTransforms[uri] = LayerTransform(scale, mediaX, mediaY)
+                                        }
+                                    },
+                                    onCaptionMove = { x, y ->
+                                        captionX = x
+                                        captionY = y
+                                        captionLayers.getOrNull(activeCaptionIndex)?.let { layer ->
+                                            captionLayers[activeCaptionIndex] = layer.copy(x = x, y = y)
+                                        }
+                                    }
+                                )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
                     selectedMode?.let { mode ->
                         HorizontalDivider(color = Color.DarkGray)
                         Text("НАСТРОЙКИ РЕЖИМА", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
@@ -312,8 +361,8 @@ private fun MBSAApp() {
                         SourceLine("Камера", mode.needsCamera)
                         SourceLine("Медиафайлы и текст", mode.needsMedia || mode == StudioMode.TV)
                         if (mode.needsMedia) {
-                            Text("Медиабиблиотека", fontWeight = FontWeight.SemiBold)
-                            Text("Добавляй видео и изображения для телевизионных сцен.")
+                            Text("ИСТОЧНИКИ", color = Color(0xFF70E1C1), fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
+                            Text("Добавляй видео, изображения и текстовые слои.", color = Color.LightGray, fontSize = 12.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = { mediaPicker.launch(arrayOf("video/*")) },
@@ -343,7 +392,11 @@ private fun MBSAApp() {
                                 Spacer(Modifier.width(8.dp))
                                 Text("Добавить текст поверх сцены")
                             }
-                            Text("Выбрано файлов: ${selectedMedia.size}", color = Color.LightGray)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("ИСТОЧНИКИ СЦЕНЫ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text("${selectedMedia.size} шт.", color = Color(0xFF70E1C1), fontSize = 11.sp)
+                            }
                             selectedMedia.forEachIndexed { index, mediaUri ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth().clickable {
@@ -421,37 +474,8 @@ private fun MBSAApp() {
                                     valueRange = 0f..1.5f
                                 )
                             }
-                            SceneEditorPreview(
-                                mediaCount = selectedMedia.size,
-                                aspectRatio = if (outputPortrait) outputWidth.toFloat() / (outputWidth * 16f / 9f) else 16f / 9f,
-                                mediaUris = selectedMedia.drop(activeMediaIndex.coerceIn(0, (selectedMedia.size - 1).coerceAtLeast(0))) + selectedMedia.take(activeMediaIndex.coerceIn(0, selectedMedia.size)),
-                                caption = captionLayers.getOrNull(activeCaptionIndex)?.text.orEmpty(),
-                                mediaScale = mediaScale,
-                                mediaX = mediaX,
-                                mediaY = mediaY,
-                                captionX = captionLayers.getOrNull(activeCaptionIndex)?.x ?: captionX,
-                                captionY = captionLayers.getOrNull(activeCaptionIndex)?.y ?: captionY,
-                                onMediaMove = { x, y ->
-                                    mediaX = x
-                                    mediaY = y
-                                    selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
-                                        layerTransforms[uri] = LayerTransform(mediaScale, x, y)
-                                    }
-                                },
-                                onMediaScale = { scale ->
-                                    mediaScale = scale
-                                    selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
-                                        layerTransforms[uri] = LayerTransform(scale, mediaX, mediaY)
-                                    }
-                                },
-                                onCaptionMove = { x, y ->
-                                    captionX = x
-                                    captionY = y
-                                    captionLayers.getOrNull(activeCaptionIndex)?.let { layer ->
-                                        captionLayers[activeCaptionIndex] = layer.copy(x = x, y = y)
-                                    }
-                                }
-                            )
+
+                            Text("СЦЕНЫ", color = Color(0xFF70E1C1), fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF171F2B)),
@@ -563,7 +587,7 @@ private fun MBSAApp() {
                                     }
                                 }
                             }
-                            Text("ТЕКСТОВЫЕ СЛОИ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            Text("ТЕКСТОВЫЕ ИСТОЧНИКИ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                             captionLayers.forEachIndexed { index, layer ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth().clickable {
@@ -660,6 +684,7 @@ private fun MBSAApp() {
                 item {
                     HorizontalDivider(color = Color.DarkGray)
                     Text("ТРАНСЛЯЦИЯ • RTMP / RTMPS", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
+                    Text("УПРАВЛЕНИЕ ЭФИРОМ", color = Color(0xFF70E1C1), fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.2.sp)
                     Text("Профили сервера", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("НАСТРОЙКИ ВЫХОДА", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
