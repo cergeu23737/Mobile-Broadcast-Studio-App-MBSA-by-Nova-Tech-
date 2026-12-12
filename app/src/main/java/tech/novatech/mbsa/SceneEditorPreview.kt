@@ -40,6 +40,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SceneEditorPreview(
     mediaCount: Int,
+    aspectRatio: Float = 16f / 9f,
     mediaUris: List<String>,
     caption: String,
     mediaScale: Float,
@@ -77,7 +78,7 @@ fun SceneEditorPreview(
         Text("ПРЕДПРОСМОТР СЦЕНЫ • КАДР МЕДИА", color = Color(0xFF73D7C2), fontWeight = FontWeight.Bold)
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(aspectRatio.coerceIn(0.45f, 2.2f))
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xFF080A10))
                 .border(1.dp, Color(0xFF55516F), RoundedCornerShape(14.dp))
@@ -152,7 +153,7 @@ fun SceneEditorPreview(
                     Text(caption.take(60), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Text("16:9", modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
+            Text(if (aspectRatio < 1f) "9:16" else "16:9", modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
                 color = Color.LightGray, fontSize = 9.sp)
         }
         Text("показывается изображение или первый кадр видео; это ещё не живой видеомонитор.",
