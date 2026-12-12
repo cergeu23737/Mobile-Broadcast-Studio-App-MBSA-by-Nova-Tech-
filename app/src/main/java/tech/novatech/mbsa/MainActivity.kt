@@ -618,28 +618,7 @@ private fun MBSAApp() {
                                 Spacer(Modifier.width(8.dp))
                                 Text("ДОБАВИТЬ ТЕКСТОВЫЙ СЛОЙ")
                             }
-                            Text("РАСПОЛОЖЕНИЕ МЕДИА", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-                            Text("масштаб: ${"%.2f".format(mediaScale)}×")
-                            Slider(value = mediaScale, onValueChange = {
-                                mediaScale = it
-                                selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
-                                    layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
-                                }
-                            }, valueRange = 0.5f..2.5f)
-                            Text("сдвиг по горизонтали")
-                            Slider(value = mediaX, onValueChange = {
-                                mediaX = it
-                                selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
-                                    layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
-                                }
-                            }, valueRange = -0.5f..0.5f)
-                            Text("сдвиг по вертикали")
-                            Slider(value = mediaY, onValueChange = {
-                                mediaY = it
-                                selectedMedia.getOrNull(activeMediaIndex)?.let { uri ->
-                                    layerTransforms[uri] = LayerTransform(mediaScale, mediaX, mediaY)
-                                }
-                            }, valueRange = -0.5f..0.5f)
+
                         }
                         when (mode) {
                             StudioMode.GAME, StudioMode.GAME_CAMERA -> {
