@@ -25,6 +25,7 @@ class CompositeVideoSource(
     private val camera: VideoSource? = null,
     private val caption: VideoSource? = null,
     private val primaryScale: Float = 1f,
+    private val primaryAspectRatio: Float = 16f / 9f,
     private val primaryOffsetX: Float = 0f,
     private val primaryOffsetY: Float = 0f,
     private val cameraOffsetX: Float = 0.68f,
@@ -101,8 +102,22 @@ class CompositeVideoSource(
                     GLES20.glViewport(0, 0, width, height)
                     GLES20.glClearColor(0f, 0f, 0f, 1f)
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-                    val scaledWidth = (width * primaryScale.coerceIn(0.5f, 2.5f)).toInt()
-                    val scaledHeight = (height * primaryScale.coerceIn(1f, 2.5f)).toInt()
+                    // Fit the source inside the output canvas. The cleared canvas remains black,
+                    // producing natural letterbox/pillarbox bars without cropping the media.
+                    val outputAspect = width.toFloat() / height.coerceAtLeast(1)
+                    val sourceAspect = primaryAspectRatio.takeIf { it.isFinite() && it > 0.01f } ?: outputAspect
+                    val fitWidth: Float
+                    val fitHeight: Float
+                    if (sourceAspect > outputAspect) {
+                        fitWidth = width.toFloat()
+                        fitHeight = width / sourceAspect
+                    } else {
+                        fitHeight = height.toFloat()
+                        fitWidth = height * sourceAspect
+                    }
+                    val scale = primaryScale.coerceIn(0.5f, 2.5f)
+                    val scaledWidth = (fitWidth * scale).toInt().coerceAtLeast(1)
+                    val scaledHeight = (fitHeight * scale).toInt().coerceAtLeast(1)
                     val left = (width - scaledWidth) / 2 + (primaryOffsetX.coerceIn(-0.75f, 0.75f) * width).toInt()
                     val bottom = (height - scaledHeight) / 2 - (primaryOffsetY.coerceIn(-0.75f, 0.75f) * height).toInt()
                     GLES20.glViewport(left, bottom, scaledWidth, scaledHeight)
