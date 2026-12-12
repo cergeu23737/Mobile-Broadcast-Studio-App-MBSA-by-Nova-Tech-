@@ -207,6 +207,7 @@ class BroadcastActivity : ComponentActivity() {
                             CompositeVideoSource(
                                 media,
                                 caption = caption,
+                                primaryAspectRatio = getMediaAspectRatio(mediaUris.firstOrNull()),
                                 primaryScale = effectiveMediaScale,
                                 primaryOffsetX = effectiveMediaX,
                                 primaryOffsetY = effectiveMediaY,
@@ -218,6 +219,7 @@ class BroadcastActivity : ComponentActivity() {
                             createMediaSource(mediaUris.firstOrNull()),
                             Camera2Source(this),
                             createCaptionSource(captionLayers),
+                            primaryAspectRatio = getMediaAspectRatio(mediaUris.firstOrNull()),
                             primaryScale = effectiveMediaScale,
                             primaryOffsetX = effectiveMediaX,
                             primaryOffsetY = effectiveMediaY,
@@ -467,6 +469,31 @@ class BroadcastActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun getMediaAspectRatio(uri: Uri?): Float {
+        if (uri == null) return 16f / 9f
+        return runCatching {
+            if (contentResolver.getType(uri).orEmpty().startsWith("video/")) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this, uri)
+                    val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toFloatOrNull()
+                    val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toFloatOrNull()
+                    val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                    if (width == null || height == null || width <= 0f || height <= 0f) 16f / 9f
+                    else if (rotation == 90 || rotation == 270) height / width else width / height
+                } finally {
+                    retriever.release()
+                }
+            } else {
+                contentResolver.openInputStream(uri).use { input ->
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeStream(input, null, options)
+                    if (options.outWidth > 0 && options.outHeight > 0) options.outWidth.toFloat() / options.outHeight else 16f / 9f
+                }
+            }
+        }.getOrDefault(16f / 9f)
     }
 
     private fun createMediaSource(uri: Uri?): VideoSource {
