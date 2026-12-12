@@ -36,24 +36,37 @@ import androidx.compose.ui.unit.sp
 private data class RtmpProfile(val name: String, val url: String, val key: String)
 private data class ScenePreset(val name: String, val payload: String)
 
+private fun normalizeRtmpScheme(value: String): String {
+    val trimmed = value.trim()
+    val schemeEnd = trimmed.indexOf("://")
+    if (schemeEnd <= 0) return trimmed
+    val scheme = trimmed.substring(0, schemeEnd).lowercase()
+    return "$scheme${trimmed.substring(schemeEnd)}"
+}
+
 private fun buildPublishUrl(serverUrl: String, streamKey: String): String {
-    val base = serverUrl.trim()
-    val key = streamKey.trim()
+    val base = normalizeRtmpScheme(serverUrl)
+    val key = streamKey.trim().trimStart('/')
     if (key.isEmpty()) return base
 
-    // Keep query parameters at the end of the publish URL.
+    // Keep query parameters after the publish path; some providers use them for authorization.
     val queryIndex = base.indexOf('?')
     val path = if (queryIndex >= 0) base.substring(0, queryIndex) else base
     val query = if (queryIndex >= 0) base.substring(queryIndex) else ""
     val normalizedPath = path.trimEnd('/')
-    val normalizedKey = key.trimStart('/')
 
-    // Avoid appending a key that is already present in a full publish URL.
-    if (normalizedPath == normalizedKey || normalizedPath.endsWith("/$normalizedKey")) {
-        return normalizedPath + query
-    }
-    return "$normalizedPath/$normalizedKey$query"
+    // Accept both a server URL plus a separate key and a complete publish URL.
+    if (normalizedPath == key || normalizedPath.endsWith("/$key")) return normalizedPath + query
+    return "$normalizedPath/$key$query"
 }
+
+private fun isValidPublishUrl(serverUrl: String, streamKey: String): Boolean = runCatching {
+    val endpoint = java.net.URI(buildPublishUrl(serverUrl, streamKey))
+    endpoint.scheme?.lowercase() in setOf("rtmp", "rtmps", "rtmpt", "rtmpts") &&
+        !endpoint.host.isNullOrBlank() &&
+        endpoint.rawPath != null &&
+        endpoint.port <= 65535
+}.getOrDefault(false)
 
 data class LayerTransform(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f)
 data class CaptionLayer(val text: String = "", val x: Float = 0.05f, val y: Float = 0.84f)
@@ -713,10 +726,9 @@ private fun MBSAApp() {
                     )
                     Button(
                         onClick = {
-                            val valid = rtmpUrl.trim().startsWith("rtmp://", ignoreCase = true) ||
-                                rtmpUrl.trim().startsWith("rtmps://", ignoreCase = true)
+                            val valid = isValidPublishUrl(rtmpUrl, streamKey)
                             if (profileName.isBlank() || !valid) {
-                                rtmpMessage = "укажи название и корректный адрес rtmp:// или rtmps://"
+                                rtmpMessage = "укажи название и полный адрес RTMP/RTMPS (rtmp://, rtmps://, rtmpt:// или rtmpts://)"
                             } else {
                                 val item = RtmpProfile(profileName.trim(), rtmpUrl.trim(), streamKey.trim())
                                 val updated = profiles.filterNot { it.name == item.name } + item
