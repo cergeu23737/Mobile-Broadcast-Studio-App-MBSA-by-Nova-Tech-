@@ -116,7 +116,7 @@ fun SceneEditorPreview(
                         bitmap = previewBitmap!!.asImageBitmap(),
                         contentDescription = "предпросмотр выбранного медиа",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
